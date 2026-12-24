@@ -24,6 +24,7 @@ jobs:
           global-json-file: global.json
       - run: dotnet test tests/ClipPolish.Core.Tests -c Release
       - run: dotnet build ClipPolish.slnx -c Release
+        if: ${{ !cancelled() }}
 
   # 本物の Windows の画面で exe を操作して確かめ、試せる zip を作る
   windows:

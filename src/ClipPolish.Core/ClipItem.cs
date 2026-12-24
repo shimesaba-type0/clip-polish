@@ -120,7 +120,9 @@ public sealed class ClipItem
     {
         var trimmed = path.TrimEnd('\\', '/');
         var name = trimmed[(trimmed.LastIndexOfAny(['\\', '/']) + 1)..];
-        return name.Length > 0 ? name : path;
+        
+        // ドライブそのもの(D:\)には名前がない
+        return name.Length > 0 && !name.EndsWith(':') ? name : path;
     }
 
     private static string OneLine(string text, int max)
