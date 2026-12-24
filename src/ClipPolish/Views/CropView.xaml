@@ -25,7 +25,7 @@
     </DockPanel>
 
     <Border Grid.Row="1" Margin="14,0" Background="{DynamicResource Stage}" CornerRadius="9">
-      <Canvas x:Name="Stage" Background="Transparent" ClipToBounds="True" AutomationProperties.Name="切り抜く範囲">
+      <Canvas x:Name="Stage" Background="Transparent" ClipToBounds="True">
         <Rectangle x:Name="Checker">
           <Rectangle.Fill>
             <!-- 透明な所がわかるようにする市松模様 -->
@@ -39,7 +39,7 @@
             </DrawingBrush>
           </Rectangle.Fill>
         </Rectangle>
-        <Image x:Name="Picture" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
+        <Image x:Name="Picture" AutomationProperties.Name="磨いている画像" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
         <Path x:Name="Shade" Fill="#8F041A1D" IsHitTestVisible="False" />
         <Path x:Name="Frame" Stroke="White" StrokeThickness="1.5" IsHitTestVisible="False" />
         <Path x:Name="Handles" Fill="White" Stroke="#0B6468" StrokeThickness="1.5" IsHitTestVisible="False" />

@@ -74,6 +74,9 @@ public partial class PickView : UserControl
     /// <summary>一覧が指している中身を手放す。</summary>
     internal void Release() => Rows.ItemsSource = null;
 
+    /// <summary>次に並べ直すとき、これを選んだ状態にする。</summary>
+    internal void Prefer(ClipItem item) => _selected = item.Id;
+
     internal void FocusSearch() => SearchBox.Focus();
 
     internal void Refresh()

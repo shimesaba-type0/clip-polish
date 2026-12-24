@@ -24,6 +24,9 @@ public partial class PanelWindow : Window
         Options,
     }
 
+    /// <summary>これより長い文字は、入力欄に入れると固まってしまう。</summary>
+    private const int MaxEditLength = 1_000_000;
+
     private readonly IntPtr _handle;
     private readonly bool _glassWorks;
     private readonly DispatcherTimer _toastTimer = new();
@@ -52,6 +55,9 @@ public partial class PanelWindow : Window
 
         // うしろを透かすため、WPF が塗る下地を透明にする
         HwndSource.FromHwnd(_handle)!.CompositionTarget!.BackgroundColor = Colors.Transparent;
+
+        // 標準の閉じるボタンがガラスの上に透けて出るので、外す (WS_SYSMENU)
+        Native.SetWindowLongPtr(_handle, -16, Native.GetWindowLongPtr(_handle, -16) & ~0x80000);
 
         // Alt+Tab の一覧に出さない (WS_EX_TOOLWINDOW)
         Native.SetWindowLongPtr(_handle, -20, Native.GetWindowLongPtr(_handle, -20) | 0x80);
@@ -147,6 +153,9 @@ public partial class PanelWindow : Window
             case ClipKind.File:
                 Toast("ファイルはそのまま貼れます。磨けるのは画像と文字です");
                 break;
+            case var _ when item.Text.Length > MaxEditLength:
+                Toast("長すぎて磨けません。そのままなら貼れます");
+                break;
             default:
                 Switch(Mode.Words);
                 Words.Load(item);
@@ -212,6 +221,12 @@ public partial class PanelWindow : Window
 
     internal void TogglePin(ClipItem item)
     {
+        if (!History.CanPin(item))
+        {
+            Toast($"ピンは合わせて {History.MaxPinnedBytes / 1024 / 1024} MB までです。使わないピンを外してください");
+            return;
+        }
+
         History.SetPinned(item, !item.Pinned);
         Toast(item.Pinned ? "ピン留めしました。電源を切っても残ります" : "ピンを外しました");
     }
@@ -219,18 +234,24 @@ public partial class PanelWindow : Window
     internal void Delete(ClipItem item)
     {
         var (before, count) = (_undo, _deleted + 1);
-        var undo = History.Remove(item);
+        var restore = History.Remove(item);
+        void Undo()
+        {
+            Pick.Prefer(item);
+            restore();
+        }
+
         if (count == 1 || before is null)
         {
-            Toast(item.Pinned ? "ピンを消しました" : "履歴から消しました", undo);
+            Toast(item.Pinned ? "ピンを消しました" : "履歴から消しました", Undo);
             _deleted = 1;
             return;
         }
 
         Toast($"{count}件消しました", () =>
         {
-            undo();
             before();
+            Undo();
         });
         _deleted = count;
     }

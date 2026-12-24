@@ -120,7 +120,8 @@
       <Setter.Value>
         <ControlTemplate TargetType="TextBox">
           <Border x:Name="Body" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+            <!-- 余白は TextBox が PART_ContentHost に渡す -->
             <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Focusable="False" />
           </Border>
           <ControlTemplate.Triggers>

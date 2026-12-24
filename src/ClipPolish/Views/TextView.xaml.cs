@@ -97,8 +97,11 @@ public partial class TextView : UserControl
 
     private void ShowCount(ClipItem item)
     {
-        var before = new StringInfo(item.Text).LengthInTextElements;
-        var after = new StringInfo(Editor.Text).LengthInTextElements;
+        var before = Count(item.Text);
+        var after = Count(Editor.Text);
         CountText.Text = before == after ? $"{after}文字" : $"{before}文字 → {after}文字";
+
+        // 絵文字なども1文字と数える。長い文では打つたびに重くなるので、おおまかに数える
+        static int Count(string text) => text.Length > 50_000 ? text.Length : new StringInfo(text).LengthInTextElements;
     }
 }

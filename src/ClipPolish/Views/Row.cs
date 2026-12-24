@@ -45,8 +45,9 @@ public sealed class Row(ClipItem item, string query, string header, string heade
     {
         get
         {
-            var text = item.Text.Trim();
-            return text.Length > PreviewLength ? text[..PreviewLength] : text;
+            // 長いログの写しを丸ごと作らないよう、先に短くする
+            var text = item.Text.AsSpan().TrimStart();
+            return text[..Math.Min(text.Length, PreviewLength)].TrimEnd().ToString();
         }
     }
 

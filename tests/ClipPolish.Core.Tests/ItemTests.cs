@@ -77,6 +77,17 @@ public class ItemTests
         Assert.Null(Search.FirstHit(text, query));
 
     [Fact]
+    public void 長い文字は先頭だけを検索し_控えの分もメモリに数える()
+    {
+        var item = ClipItem.FromText("はじめ" + new string('x', 3_000_000) + "おわり", "", T0);
+        Assert.Single(Search.Run([item], null, "はじめ"));
+        Assert.Empty(Search.Run([item], null, "おわり"));
+        Assert.True(item.SearchText.Length <= ClipItem.SearchLength + 100);
+        Assert.Equal(3_000_006 * 2L + ClipItem.SearchLength * 2L, item.Bytes);
+        Assert.Equal(12, ClipItem.FromText("abc", "", T0).Bytes);
+    }
+
+    [Fact]
     public void 壊れた文字でも検索は落ちない() =>
         Assert.Single(Search.Run([ClipItem.FromText("a\ud800b", "", T0)], null, "A"));
 

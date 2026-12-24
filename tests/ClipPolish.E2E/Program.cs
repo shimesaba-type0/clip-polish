@@ -62,10 +62,13 @@ internal static class Program
             FilesAndKinds();
             Exclusions();
             DeleteAndUndo();
+            LongText();
             EditText();
             SettingsScreen();
             PinsSurvive();
             SecondLaunch();
+            _app!.Refresh();
+            Note($"使っているメモリ {_app.WorkingSet64 / 1024 / 1024} MB");
         }
         catch (Exception e)
         {
@@ -194,23 +197,14 @@ internal static class Program
         Thread.Sleep(500);
         Chord(Ctrl, 'Z');
         Thread.Sleep(200);
-        var stage = Find("切り抜く範囲", ControlType.Custom) ?? Find("切り抜く範囲", null);
-        if (stage is null)
-        {
-            Check("切り抜きの台が見つかる", false);
-        }
-        else
-        {
-            var s = stage.Current.BoundingRectangle;
-            var k = Math.Min((s.Width - 32) / 1200, (s.Height - 32) / 760);
-            int x = (int)(s.X + s.Width / 2 + 600 * k), y = (int)(s.Y + s.Height / 2 + 380 * k);
-            Drag(x, y, x - 200, y - 120);
-            Shot("08-crop-drag");
-        }
-
-        Press(Esc);
-        Press(Esc);
+        var picture = Find("磨いている画像", ControlType.Image)!.Current.BoundingRectangle;
+        Drag((int)picture.Right, (int)picture.Bottom, (int)(picture.Right - picture.Width / 4), (int)(picture.Bottom - picture.Height / 2));
+        Shot("08-crop-drag");
+        Chord(Ctrl, Enter);
         Wait(() => !Visible());
+        Thread.Sleep(600);
+        var dragged = On(() => Clipboard.GetImage()?.Size) ?? default;
+        Check("マウスで角を引いて切り抜ける", dragged.Width is > 880 and < 920 && dragged.Height is > 370 and < 390, dragged.ToString());
         On(() => _rich.Clear());
     }
 
@@ -310,7 +304,7 @@ internal static class Program
         Open();
         var before = Rows();
         Press(Delete);
-        Check("Delete で1件消える", Wait(() => Rows().Count == before.Count - 1 && Rows()[0] == before[1]), string.Join("|", Rows()));
+        Check("Delete で1件消える", Wait(() => Rows().Take(3).SequenceEqual(before.Skip(1).Take(3))), string.Join("|", Rows()));
         Shot("11-delete");
         Invoke("元に戻す");
         Check("通知から元に戻せる", Wait(() => Rows().SequenceEqual(before)), string.Join("|", Rows()));
@@ -323,11 +317,40 @@ internal static class Program
 
         Up_(Delete);
         Thread.Sleep(200);
-        Check("Delete を押しっぱなしにしても1件しか消えない", Rows().Count == before.Count - 1, string.Join("|", Rows()));
+        Check("Delete を押しっぱなしにしても1件しか消えない", Rows().Take(3).SequenceEqual(before.Skip(1).Take(3)), string.Join("|", Rows()));
         Press(Delete);
         Thread.Sleep(200);
         Invoke("元に戻す");
         Check("続けて消した分もまとめて元に戻せる", Wait(() => Rows().SequenceEqual(before)), string.Join("|", Rows()));
+        Press(Esc);
+        Wait(() => !Visible());
+    }
+
+    private static void LongText()
+    {
+        Copy(() => Clipboard.SetText("LOG " + new string('x', 10_000_000)));
+        Thread.Sleep(1000);
+        Focus(_plain);
+        var clock = Stopwatch.StartNew();
+        Open();
+        Note($"20 MB の文字がある一覧が開くまで {clock.ElapsedMilliseconds} ミリ秒");
+        Check("長いログも履歴に入る", Rows()[0].StartsWith("LOG xxx"));
+        Press(Tab);
+        Thread.Sleep(300);
+        Shot("19-too-long-to-edit");
+        Press(Esc);
+        Wait(() => !Visible());
+
+        Copy(() => Clipboard.SetText("HUGE " + new string('y', 40_000_000)));
+        Thread.Sleep(1500);
+        Shot("20-too-large");
+        Copy(() => Clipboard.SetText("after huge"));
+        Open();
+        Check("大きすぎる文字は入れず、次のコピーは入る", Rows() is ["after huge", var second, ..] && second.StartsWith("LOG"), string.Join("|", Rows().Select(r => r[..Math.Min(20, r.Length)])));
+        _app!.Refresh();
+        Note($"長いログの後のメモリ {_app.WorkingSet64 / 1024 / 1024} MB");
+        Press(Down);
+        Press(Delete);
         Press(Esc);
         Wait(() => !Visible());
     }

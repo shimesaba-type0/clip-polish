@@ -40,7 +40,7 @@ internal sealed class Shell : IDisposable
         History.PinsChanged += SavePins;
         _writer = new ClipboardWriter(_window);
         _recorder = new ClipboardRecorder(_window, History, Settings);
-        _recorder.Missed += () => Say("ほかのアプリがクリップボードを使っていて、コピーを履歴に残せませんでした。");
+        _recorder.Missed += Say;
         _panel = new PanelWindow(this);
         _tray = new Tray(this);
         _clock.Tick += (_, _) => History.Expire(DateTimeOffset.Now, Settings.Keep);

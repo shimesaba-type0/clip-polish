@@ -6,9 +6,13 @@ using ClipPolish.Core;
 namespace ClipPolish.Win32;
 
 /// <summary>クリップボードから読み取った生の中身。</summary>
-internal sealed record RawClip(string? Text, byte[]? Html, byte[]? Rtf, byte[]? Png, byte[]? Dib, IReadOnlyList<string> Files, bool Excluded)
+internal sealed record RawClip(string? Text, byte[]? Html, byte[]? Rtf, byte[]? Png, byte[]? Dib, IReadOnlyList<string> Files)
 {
-    public static readonly RawClip Skip = new(null, null, null, null, null, [], true);
+    /// <summary>履歴に残さないもの。</summary>
+    public static readonly RawClip Skip = new(null, null, null, null, null, []);
+
+    /// <summary>文字が大きすぎて残せないもの。</summary>
+    public static readonly RawClip TooLong = new(null, null, null, null, null, []);
 }
 
 /// <summary>
@@ -19,7 +23,7 @@ internal static class ClipboardAccess
     private const uint CF_DIB = 8;
     private const uint CF_UNICODETEXT = 13;
     private const uint CF_HDROP = 15;
-    private const int MaxText = 20 * 1024 * 1024;
+    public const int MaxText = 64 * 1024 * 1024;
     private const int MaxRich = 5 * 1024 * 1024;
 
     private static readonly uint HtmlFormat = Native.RegisterClipboardFormat("HTML Format");
@@ -44,13 +48,19 @@ internal static class ClipboardAccess
             }
 
             var files = Files();
+            if (files.Count == 0 && SizeOf(CF_UNICODETEXT) > MaxText)
+            {
+                // 文字を絵として残してしまわないよう、ここで終える
+                return RawClip.TooLong;
+            }
+
             var text = Text();
 
             // 表計算などは頼まれてから絵を描くので、文字で足りるときは絵を求めない
             var wantImage = files.Count > 0 || string.IsNullOrWhiteSpace(text);
             var png = wantImage ? Bytes(PngFormat, int.MaxValue) : null;
             var dib = wantImage && png is null ? Bytes(CF_DIB, int.MaxValue) : null;
-            return new RawClip(text, Bytes(HtmlFormat, MaxRich), Bytes(RtfFormat, MaxRich), png, dib, files, false);
+            return new RawClip(text, Bytes(HtmlFormat, MaxRich), Bytes(RtfFormat, MaxRich), png, dib, files);
         }
         finally
         {
@@ -148,6 +158,11 @@ internal static class ClipboardAccess
 
         return list;
     }
+
+    private static ulong SizeOf(uint format) =>
+        Native.IsClipboardFormatAvailable(format) && Native.GetClipboardData(format) is var mem && mem != IntPtr.Zero
+            ? Native.GlobalSize(mem).ToUInt64()
+            : 0;
 
     private static byte[]? Bytes(uint format, int max)
     {

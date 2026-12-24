@@ -33,8 +33,8 @@ internal sealed class ClipboardRecorder
 
     public bool Paused { get; set; }
 
-    /// <summary>ほかのアプリがクリップボードを離さず、読めなかった。</summary>
-    public event Action? Missed;
+    /// <summary>コピーを履歴に残せなかった。知らせる文が付く。</summary>
+    public event Action<string>? Missed;
 
     /// <summary>読んでいる途中のコピーを、履歴に足さずに捨てる。</summary>
     public void Cancel()
@@ -72,7 +72,7 @@ internal sealed class ClipboardRecorder
             if (_tries >= Tries)
             {
                 _timer.Stop();
-                Missed?.Invoke();
+                Missed?.Invoke("ほかのアプリがクリップボードを使っていて、コピーを履歴に残せませんでした。");
             }
             else if (_tries == QuickTries)
             {
@@ -83,7 +83,11 @@ internal sealed class ClipboardRecorder
         }
 
         _timer.Stop();
-        if (!raw.Excluded)
+        if (raw == RawClip.TooLong)
+        {
+            Missed?.Invoke($"コピーした文字が大きすぎて({ClipboardAccess.MaxText / 1024 / 1024} MB 超)、履歴に残せませんでした。ふつうの Ctrl+V では貼れます。");
+        }
+        else if (raw != RawClip.Skip)
         {
             var from = _source.Name.Length > 0 ? _source : _front;
             await (_queue = AddInTurn(_queue, ToItem(raw, from, DateTimeOffset.Now), _generation));
@@ -113,7 +117,7 @@ internal sealed class ClipboardRecorder
         // 表計算などは文字と一緒に絵も置く。文字があれば文字として扱う
         if (!string.IsNullOrWhiteSpace(raw.Text) && raw.Files.Count == 0)
         {
-            return ClipItem.FromText(raw.Text, from.Name, at, raw.Html, raw.Rtf);
+            return await Task.Run(() => ClipItem.FromText(raw.Text, from.Name, at, raw.Html, raw.Rtf));
         }
 
         if (!hasImage)

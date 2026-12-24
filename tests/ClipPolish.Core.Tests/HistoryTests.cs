@@ -86,6 +86,38 @@ public class HistoryTests
     }
 
     [Fact]
+    public void 長いログを続けてコピーしても上限を超えない()
+    {
+        const long max = 20_000_000;
+        var h = new History(maxBytes: max);
+        for (var i = 0; i < 12; i++)
+        {
+            h.Add(Text(i + new string('x', 2_000_000), i));
+            _ = h.Items[0].SearchText;
+            Assert.True(h.Items.Sum(x => x.Bytes) <= max);
+        }
+
+        Assert.StartsWith("11", h.Items[0].Text);
+    }
+
+    [Fact]
+    public void ピンの合計には上限がある()
+    {
+        var h = new History();
+        var half = (int)(History.MaxPinnedBytes / 2 / 2) - ClipItem.SearchLength;
+        var a = h.Add(Text("a" + new string('x', half - 1)));
+        var b = h.Add(Text("b" + new string('x', half - 1), 1));
+        var c = h.Add(Text("c", 2));
+        h.SetPinned(a, true);
+        Assert.True(h.CanPin(b));
+        h.SetPinned(b, true);
+        Assert.False(h.CanPin(c));
+        Assert.True(h.CanPin(a));
+        h.SetPinned(a, false);
+        Assert.True(h.CanPin(c));
+    }
+
+    [Fact]
     public void 消したものは元の場所に戻せる()
     {
         var h = new History();

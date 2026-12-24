@@ -15,6 +15,9 @@ public enum KeepFor
 /// </summary>
 public sealed class History(int maxItems = 500, long maxBytes = 300L * 1024 * 1024)
 {
+    /// <summary>ピンの合計の上限。ピンは自動では消えず、変えるたびに全部を保存し直すので、増えすぎないようにする。</summary>
+    public const long MaxPinnedBytes = 100L * 1024 * 1024;
+
     private readonly List<ClipItem> _items = [];
 
     /// <summary>新しい順。ピンも混ざっている。</summary>
@@ -42,6 +45,9 @@ public sealed class History(int maxItems = 500, long maxBytes = 300L * 1024 * 10
 
         return item;
     }
+
+    /// <summary>ピン留めしても上限を超えないか。</summary>
+    public bool CanPin(ClipItem item) => item.Pinned || _items.Where(i => i.Pinned).Sum(i => i.Bytes) + item.Bytes <= MaxPinnedBytes;
 
     public void LoadPins(IEnumerable<ClipItem> pins)
     {

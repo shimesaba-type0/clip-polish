@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -15,6 +16,11 @@ public enum ClipKind
 /// <summary>履歴の1件。中身は変えず、並びとピンだけが変わる。</summary>
 public sealed class ClipItem
 {
+    /// <summary>検索で見るのは先頭からこの文字数まで。長いログで検索が重くなったり、控えでメモリを使ったりしないようにする。</summary>
+    public const int SearchLength = 200_000;
+
+    private const int MaxUrlLength = 8_000;
+
     private string? _searchText;
 
     public Guid Id { get; init; } = Guid.NewGuid();
@@ -46,8 +52,9 @@ public sealed class ClipItem
     [JsonIgnore]
     public bool HasFormatting => Html is not null || Rtf is not null;
 
+    /// <summary>この1件が使うメモリの見積もり。検索用の控えも、まだ作っていなくても数える。</summary>
     [JsonIgnore]
-    public long Bytes => Text.Length * 2L + (Html?.Length ?? 0) + (Rtf?.Length ?? 0) + (Png?.Length ?? 0);
+    public long Bytes => Text.Length * 2L + Math.Min(Text.Length, SearchLength) * 2L + (Html?.Length ?? 0) + (Rtf?.Length ?? 0) + (Png?.Length ?? 0);
 
     [JsonIgnore]
     public IReadOnlyList<string> FilePaths =>
@@ -69,7 +76,7 @@ public sealed class ClipItem
     }
 
     [JsonIgnore]
-    public string SearchText => _searchText ??= Search.Normalize($"{Title}\n{Text}\n{App}\n{KindNames.Of(Kind)}");
+    public string SearchText => _searchText ??= Search.Normalize(string.Concat($"{Title}\n{App}\n{KindNames.Of(Kind)}\n", Text.AsSpan(0, Math.Min(Text.Length, SearchLength))));
 
     public static ClipItem FromText(string text, string app, DateTimeOffset at, byte[]? html = null, byte[]? rtf = null) => new()
     {
@@ -79,7 +86,7 @@ public sealed class ClipItem
         Rtf = rtf,
         App = app,
         At = at,
-        Hash = HashOf("text", Encoding.UTF8.GetBytes(text)),
+        Hash = HashOf("text", MemoryMarshal.AsBytes(text.AsSpan())),
     };
 
     public static ClipItem FromFiles(IEnumerable<string> paths, string app, DateTimeOffset at)
@@ -91,7 +98,7 @@ public sealed class ClipItem
             Text = text,
             App = app,
             At = at,
-            Hash = HashOf("file", Encoding.UTF8.GetBytes(text)),
+            Hash = HashOf("file", MemoryMarshal.AsBytes(text.AsSpan())),
         };
     }
 
@@ -110,6 +117,11 @@ public sealed class ClipItem
 
     public static bool IsUrl(string text)
     {
+        if (text.Length > MaxUrlLength)
+        {
+            return false;
+        }
+
         var t = text.Trim();
         return (t.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || t.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             && !t.Any(char.IsWhiteSpace)
