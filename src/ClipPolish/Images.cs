@@ -1,5 +1,4 @@
 using System.IO;
-using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -10,8 +9,12 @@ namespace ClipPolish;
 /// <summary>画像の読み書き。どれも UI スレッドの外で呼べる(返す画像は Freeze 済み)。</summary>
 internal static class Images
 {
-    private const int ThumbWidth = 860;
-    private static readonly ConditionalWeakTable<ClipItem, BitmapSource> Thumbs = new();
+    private const double ThumbWidth = 860;
+    private const double ThumbHeight = 1200;
+    private const int MaxThumbs = 40;
+
+    /// <summary>最近使った小さい画像。広げた画像は大きいので、決まった数だけ持つ。前が新しい。</summary>
+    private static readonly LinkedList<(Guid Id, BitmapSource Image)> Thumbs = [];
 
     /// <summary>クリップボードの中身を履歴の1件にする。画像として読めなければ null。</summary>
     public static ClipItem? ToItem(RawImage raw, string title, string app, DateTimeOffset at)
@@ -64,8 +67,46 @@ internal static class Images
     }
 
     /// <summary>一覧に出す小さい画像。</summary>
-    public static BitmapSource Thumb(ClipItem item) =>
-        Thumbs.GetValue(item, i => Decode(i.Png!, i.PixelWidth > ThumbWidth ? ThumbWidth : 0));
+    public static BitmapSource Thumb(ClipItem item)
+    {
+        lock (Thumbs)
+        {
+            for (var n = Thumbs.First; n is not null; n = n.Next)
+            {
+                if (n.Value.Id == item.Id)
+                {
+                    Thumbs.Remove(n);
+                    Thumbs.AddFirst(n);
+                    return n.Value.Image;
+                }
+            }
+        }
+
+        var scale = Math.Min(ThumbWidth / item.PixelWidth, ThumbHeight / item.PixelHeight);
+        var image = Decode(item.Png!, scale < 1 ? Math.Max(1, (int)(item.PixelWidth * scale)) : 0);
+        lock (Thumbs)
+        {
+            Thumbs.AddFirst((item.Id, image));
+            if (Thumbs.Count > MaxThumbs)
+            {
+                Thumbs.RemoveLast();
+            }
+        }
+
+        return image;
+    }
+
+    /// <summary>履歴から消えたものの画像を手放す。</summary>
+    public static void KeepThumbs(Func<Guid, bool> alive)
+    {
+        lock (Thumbs)
+        {
+            foreach (var gone in Thumbs.Where(t => !alive(t.Id)).ToList())
+            {
+                Thumbs.Remove(gone);
+            }
+        }
+    }
 
     public static BitmapSource Crop(BitmapSource image, int x, int y, int width, int height)
     {

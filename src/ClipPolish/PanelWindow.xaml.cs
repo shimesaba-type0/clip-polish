@@ -34,6 +34,12 @@ public partial class PanelWindow : Window
     private RectI? _caret;
     private Action? _undo;
 
+    /// <summary>通知が出ている間に続けて消した数。まとめて元に戻せるようにする。</summary>
+    private int _deleted;
+
+    /// <summary>貼っている途中。キーを受け付けない。</summary>
+    private bool _pasting;
+
     internal PanelWindow(Shell shell)
     {
         Shell = shell;
@@ -151,14 +157,23 @@ public partial class PanelWindow : Window
     internal async void Paste(ClipItem item, bool plain)
     {
         var target = _target;
-        if (target is null)
+        if (target is null || _pasting)
         {
             return;
         }
 
-        target.TakeFocus();
-        HidePanel();
-        switch (await target.PasteAsync(item, plain))
+        _pasting = true;
+        PasteResult result;
+        try
+        {
+            result = await target.PasteAsync(item, plain, HidePanel);
+        }
+        finally
+        {
+            _pasting = false;
+        }
+
+        switch (result)
         {
             case PasteResult.Elevated:
                 Shell.Say("管理者権限のアプリには貼れません。クリップボードに入れたので、Ctrl+V で貼ってください。");
@@ -167,7 +182,7 @@ public partial class PanelWindow : Window
                 Shell.Say("クリップボードに入れました。貼りたい所で Ctrl+V を押してください。");
                 break;
             case PasteResult.ClipboardBusy:
-                Shell.Say("ほかのアプリがクリップボードを使っていて、貼れませんでした。もう一度試してください。");
+                Toast("ほかのアプリがクリップボードを使っていて、貼れませんでした。もう一度試してください");
                 break;
         }
     }
@@ -201,7 +216,24 @@ public partial class PanelWindow : Window
         Toast(item.Pinned ? "ピン留めしました。電源を切っても残ります" : "ピンを外しました");
     }
 
-    internal void Delete(ClipItem item) => Toast(item.Pinned ? "ピンを消しました" : "履歴から消しました", History.Remove(item));
+    internal void Delete(ClipItem item)
+    {
+        var (before, count) = (_undo, _deleted + 1);
+        var undo = History.Remove(item);
+        if (count == 1 || before is null)
+        {
+            Toast(item.Pinned ? "ピンを消しました" : "履歴から消しました", undo);
+            _deleted = 1;
+            return;
+        }
+
+        Toast($"{count}件消しました", () =>
+        {
+            undo();
+            before();
+        });
+        _deleted = count;
+    }
 
     internal void ClearHistory()
     {
@@ -220,6 +252,7 @@ public partial class PanelWindow : Window
     {
         ToastText.Text = text;
         _undo = undo;
+        _deleted = 0;
         ToastUndo.Visibility = undo is null ? Visibility.Collapsed : Visibility.Visible;
         ToastBox.Visibility = Visibility.Visible;
         _toastTimer.Stop();
@@ -238,12 +271,13 @@ public partial class PanelWindow : Window
     internal void ForgetDrafts()
     {
         HideToast();
-        Crop.KeepDrafts(_ => false);
-        Words.KeepDrafts(_ => false);
         if (_mode is Mode.Crop or Mode.Words)
         {
             Switch(Mode.Pick);
         }
+
+        Crop.KeepDrafts(_ => false);
+        Words.KeepDrafts(_ => false);
     }
 
     protected override void OnDeactivated(EventArgs e)
@@ -278,6 +312,14 @@ public partial class PanelWindow : Window
         }
 
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+        // 押しっぱなしで次々に消えたり、切り抜いた勢いで貼ってしまったりしないようにする
+        if (_pasting || (e.IsRepeat && _mode != Mode.Words && key is (Key.Enter or Key.Delete)))
+        {
+            e.Handled = true;
+            return;
+        }
+
         var mods = Keyboard.Modifiers;
         if (key == Key.OemComma && mods == ModifierKeys.Control && _mode == Mode.Pick)
         {
@@ -300,12 +342,16 @@ public partial class PanelWindow : Window
         HideToast();
         Hide();
         Switch(Mode.Pick);
+
+        // 隠れている間に消した履歴の中身を、画面の部品が抱え続けないようにする
+        Pick.Release();
     }
 
     private void HideToast()
     {
         _toastTimer.Stop();
         _undo = null;
+        _deleted = 0;
         ToastBox.Visibility = Visibility.Collapsed;
     }
 
@@ -314,6 +360,7 @@ public partial class PanelWindow : Window
         var alive = History.Items.Select(i => i.Id).ToHashSet();
         Crop.KeepDrafts(alive.Contains);
         Words.KeepDrafts(alive.Contains);
+        Images.KeepThumbs(alive.Contains);
         if (IsVisible && _mode == Mode.Pick)
         {
             Pick.Refresh();
@@ -322,6 +369,12 @@ public partial class PanelWindow : Window
 
     private void Switch(Mode mode)
     {
+        if (_mode != mode)
+        {
+            Crop.Release();
+            Words.Release();
+        }
+
         _mode = mode;
         Pick.Visibility = Show(Mode.Pick);
         Crop.Visibility = Show(Mode.Crop);

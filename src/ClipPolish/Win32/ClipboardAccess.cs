@@ -27,8 +27,9 @@ internal static class ClipboardAccess
     private static readonly uint PngFormat = Native.RegisterClipboardFormat("PNG");
     private static readonly uint DropEffect = Native.RegisterClipboardFormat("Preferred DropEffect");
 
+    /// <param name="excluded">その窓からのコピーを残さないか。開いた後の、入れ替わらない持ち主で確かめる。</param>
     /// <returns>ほかのアプリが使っていて開けなければ null。</returns>
-    public static RawClip? TryRead(IntPtr owner)
+    public static RawClip? TryRead(IntPtr owner, Func<IntPtr, bool> excluded)
     {
         if (!Native.OpenClipboard(owner))
         {
@@ -37,15 +38,19 @@ internal static class ClipboardAccess
 
         try
         {
-            if (Exclusion.ByFormat(Has, ReadDword))
+            if (Exclusion.ByFormat(Has, ReadDword) || excluded(Native.GetClipboardOwner()))
             {
                 return RawClip.Skip;
             }
 
             var files = Files();
-            var png = Bytes(PngFormat, int.MaxValue);
-            var dib = png is null ? Bytes(CF_DIB, int.MaxValue) : null;
-            return new RawClip(Text(), Bytes(HtmlFormat, MaxRich), Bytes(RtfFormat, MaxRich), png, dib, files, false);
+            var text = Text();
+
+            // 表計算などは頼まれてから絵を描くので、文字で足りるときは絵を求めない
+            var wantImage = files.Count > 0 || string.IsNullOrWhiteSpace(text);
+            var png = wantImage ? Bytes(PngFormat, int.MaxValue) : null;
+            var dib = wantImage && png is null ? Bytes(CF_DIB, int.MaxValue) : null;
+            return new RawClip(text, Bytes(HtmlFormat, MaxRich), Bytes(RtfFormat, MaxRich), png, dib, files, false);
         }
         finally
         {

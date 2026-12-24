@@ -21,11 +21,13 @@ public readonly record struct Hotkey(HotkeyModifiers Modifiers, int VirtualKey)
     };
 
     /// <summary>
-    /// ふつうの文字入力を奪わないよう、Ctrl・Alt・Win のどれかが要る。F キーと PrtSc と Pause だけは単独でもよい。
+    /// ふつうの文字入力や Ctrl+V などの決まった操作を奪わないよう、修飾キーを2つ以上か Win を求める。
+    /// F キーと PrtSc と Pause だけは単独でもよい。
     /// </summary>
     public bool IsUsable =>
         KeyName(VirtualKey) is not null
-        && ((Modifiers & (HotkeyModifiers.Ctrl | HotkeyModifiers.Alt | HotkeyModifiers.Win)) != 0
+        && (Modifiers.HasFlag(HotkeyModifiers.Win)
+            || int.PopCount((int)Modifiers) >= 2
             || VirtualKey is (>= 0x70 and <= 0x87) or 0x2C or 0x13);
 
     public static bool TryParse(string? text, out Hotkey hotkey)

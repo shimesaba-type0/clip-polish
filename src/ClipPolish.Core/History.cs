@@ -49,7 +49,11 @@ public sealed class History(int maxItems = 500, long maxBytes = 300L * 1024 * 10
         Changed?.Invoke();
     }
 
-    public void SetPinned(ClipItem item, bool pinned)
+    /// <summary>
+    /// ピンを付け外しする。外したものは今コピーしたのと同じ扱いで履歴の先頭に置く。
+    /// 古い時刻のままだと、残す長さを過ぎたとみなされてすぐ消えてしまうため。
+    /// </summary>
+    public void SetPinned(ClipItem item, bool pinned, DateTimeOffset? now = null)
     {
         if (item.Pinned == pinned || !_items.Contains(item))
         {
@@ -59,8 +63,10 @@ public sealed class History(int maxItems = 500, long maxBytes = 300L * 1024 * 10
         item.Pinned = pinned;
         if (!pinned)
         {
-            _items.RemoveAll(i => i != item && !i.Pinned && i.Hash == item.Hash);
-            Trim(item);
+            _items.RemoveAll(i => i == item || (!i.Pinned && i.Hash == item.Hash));
+            item.At = now ?? DateTimeOffset.Now;
+            _items.Insert(0, item);
+            Trim();
         }
 
         Changed?.Invoke();
@@ -151,7 +157,7 @@ public sealed class History(int maxItems = 500, long maxBytes = 300L * 1024 * 10
     }
 
     /// <summary>件数か大きさの上限を超えた分を、古いほうから消す。いちばん新しい1件は大きくても残す。</summary>
-    private void Trim(ClipItem? keep = null)
+    private void Trim()
     {
         var count = 0;
         var bytes = 0L;
@@ -164,7 +170,7 @@ public sealed class History(int maxItems = 500, long maxBytes = 300L * 1024 * 10
 
             count++;
             bytes += i.Bytes;
-            return count > 1 && i != keep && (count > maxItems || bytes > maxBytes);
+            return count > 1 && (count > maxItems || bytes > maxBytes);
         });
     }
 }

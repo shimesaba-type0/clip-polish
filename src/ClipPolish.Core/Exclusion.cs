@@ -14,11 +14,11 @@ public static class Exclusion
     ];
 
     /// <param name="hasFormat">その名前の形式がクリップボードにあるか。</param>
-    /// <param name="readDword">その形式の中身を数として読む。読めなければ null。</param>
+    /// <param name="readDword">その形式の中身を数として読む。読めなければ null で、念のため残さないほうに倒す。</param>
     public static bool ByFormat(Func<string, bool> hasFormat, Func<string, uint?> readDword) =>
         hasFormat(ExcludeFormat)
         || hasFormat(ViewerIgnoreFormat)
-        || (hasFormat(CanIncludeFormat) && readDword(CanIncludeFormat) is 0);
+        || (hasFormat(CanIncludeFormat) && readDword(CanIncludeFormat) is null or 0);
 
     public static bool ByApp(IEnumerable<string?> processNames, IEnumerable<string> excluded)
     {

@@ -51,6 +51,21 @@ public class HistoryTests
     }
 
     [Fact]
+    public void 古いピンを外してもすぐには消えない()
+    {
+        var h = new History();
+        var pin = h.Add(Text("a"));
+        h.SetPinned(pin, true);
+        h.Add(Text("b", 200));
+        h.SetPinned(pin, false, T0.AddMinutes(300));
+        Assert.Equal(["a", "b"], Texts(h));
+        h.Expire(T0.AddMinutes(301), KeepFor.TwoHours);
+        Assert.Equal(["a", "b"], Texts(h));
+        h.Expire(T0.AddMinutes(420), KeepFor.TwoHours);
+        Assert.Empty(h.Items);
+    }
+
+    [Fact]
     public void 件数の上限を超えると古いものから消え_ピンは数えない()
     {
         var h = new History(maxItems: 2);

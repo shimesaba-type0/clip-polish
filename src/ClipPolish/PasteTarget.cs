@@ -34,7 +34,8 @@ internal interface IPasteTarget
     /// <summary>パネルを隠す前に呼ぶ。前に出る権利は、いま前にいるアプリだけが渡せる。</summary>
     void TakeFocus();
 
-    Task<PasteResult> PasteAsync(ClipItem item, bool plain);
+    /// <param name="leave">パネルを隠す。準備ができて、貼り先に移るときに呼ぶ。</param>
+    Task<PasteResult> PasteAsync(ClipItem item, bool plain, Action leave);
 }
 
 /// <summary>パネルを開いたときに前にあったアプリ。</summary>
@@ -71,13 +72,17 @@ internal sealed class ForegroundApp : IPasteTarget
         }
     }
 
-    public async Task<PasteResult> PasteAsync(ClipItem item, bool plain)
+    public async Task<PasteResult> PasteAsync(ClipItem item, bool plain, Action leave)
     {
         if (!await _writer.WriteAsync(item, plain))
         {
             return PasteResult.ClipboardBusy;
         }
 
+        // Enter などを押したまま移ると、その続きが貼り先に届いてしまう。チャットなら書きかけを送りかねない
+        await Until(() => !new[] { 0x0D, 0x09, 0x10, 0x11, 0x12 }.Any(Native.IsDown), 1500);
+        TakeFocus();
+        leave();
         if (!Exists)
         {
             return PasteResult.NoTarget;
@@ -88,8 +93,6 @@ internal sealed class ForegroundApp : IPasteTarget
             return PasteResult.Elevated;
         }
 
-        // Enter や Tab を押したままだと、その続きが貼り先に届いてしまう。離すのを少しだけ待つ
-        await Until(() => !new[] { 0x0D, 0x09, 0x10, 0x11, 0x12 }.Any(Native.IsDown), 700);
         if (!await Until(() => Native.GetForegroundWindow() == _window, 700))
         {
             // 中でさらに小さな窓を開いているアプリもあるので、同じアプリなら貼ってよい

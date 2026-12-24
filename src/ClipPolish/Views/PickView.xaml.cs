@@ -71,6 +71,9 @@ public partial class PickView : UserControl
         Refresh();
     }
 
+    /// <summary>一覧が指している中身を手放す。</summary>
+    internal void Release() => Rows.ItemsSource = null;
+
     internal void FocusSearch() => SearchBox.Focus();
 
     internal void Refresh()
@@ -252,9 +255,13 @@ public partial class PickView : UserControl
                 _panel.TogglePin(item);
                 break;
             case "delete":
-                // 消した後は、同じ場所に来る次の行を選んでおく
-                var next = Rows.Items.OfType<Row>().ElementAtOrDefault(Rows.SelectedIndex + 1)
-                    ?? Rows.Items.OfType<Row>().ElementAtOrDefault(Rows.SelectedIndex - 1);
+                // 消した後は次の行を選んでおく。続けて消してもピンに移らないよう、同じ仲間を先に探す
+                var rows = Rows.Items.OfType<Row>().ToList();
+                var index = Rows.SelectedIndex;
+                var next = new[] { rows.ElementAtOrDefault(index + 1), rows.ElementAtOrDefault(index - 1) }
+                    .OfType<Row>()
+                    .OrderByDescending(r => r.Item.Pinned == item.Pinned)
+                    .FirstOrDefault();
                 _selected = next?.Item.Id;
                 _panel.Delete(item);
                 break;

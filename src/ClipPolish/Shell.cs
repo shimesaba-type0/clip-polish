@@ -23,23 +23,24 @@ internal sealed class Shell : IDisposable
     private readonly Tray _tray;
     private readonly PanelWindow _panel;
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMinutes(1) };
-    private readonly string? _startupNote;
+    private readonly List<string> _notes = [];
 
     public Shell(string folder)
     {
         _settingsPath = Path.Combine(folder, "settings.json");
-        (Settings, _startupNote) = LoadSettings();
+        Settings = LoadSettings();
         _pins = new PinFile(Path.Combine(folder, "pins.dat"), Protect, Unprotect);
         var (pins, broken) = _pins.Load();
         if (broken is not null)
         {
-            _startupNote = $"ピンを読めませんでした。元のファイルは {Path.GetFileName(broken)} という名前で残しています。";
+            _notes.Add($"ピンを読めませんでした。元のファイルは {Path.GetFileName(broken)} という名前で残しています。");
         }
 
         History.LoadPins(pins);
         History.PinsChanged += SavePins;
         _writer = new ClipboardWriter(_window);
         _recorder = new ClipboardRecorder(_window, History, Settings);
+        _recorder.Missed += () => Say("ほかのアプリがクリップボードを使っていて、コピーを履歴に残せませんでした。");
         _panel = new PanelWindow(this);
         _tray = new Tray(this);
         _clock.Tick += (_, _) => History.Expire(DateTimeOffset.Now, Settings.Keep);
@@ -58,15 +59,17 @@ internal sealed class Shell : IDisposable
         var failed = RegisterHotkeys();
         if (!_window.Listening)
         {
-            Say("コピーを見張れません。clip polish を起動し直してください。");
+            _notes.Add("コピーを見張れません。clip polish を起動し直してください。");
         }
-        else if (failed.Count > 0)
+
+        if (failed.Count > 0)
         {
-            Say($"{string.Join("、", failed)} は、ほかのアプリが使っています。設定で別のキーに変えられます。");
+            _notes.Add($"{string.Join("、", failed)} は、ほかのアプリが使っています。設定で別のキーに変えられます。");
         }
-        else if (_startupNote is not null)
+
+        if (_notes.Count > 0)
         {
-            Say(_startupNote);
+            Say(string.Join("\n", _notes));
         }
         else if (!quiet)
         {
@@ -134,6 +137,7 @@ internal sealed class Shell : IDisposable
 
     public void ClearFromTray()
     {
+        _recorder.Cancel();
         var (count, _) = History.ClearUnpinned();
         Say(count > 0 ? $"履歴を{count}件消しました。ピンは残っています。" : "消す履歴はありません。");
     }
@@ -180,16 +184,17 @@ internal sealed class Shell : IDisposable
         }
     }
 
-    private (Settings, string?) LoadSettings()
+    private Settings LoadSettings()
     {
         try
         {
-            return (File.Exists(_settingsPath) ? Settings.Parse(File.ReadAllText(_settingsPath)) : new Settings(), null);
+            return File.Exists(_settingsPath) ? Settings.Parse(File.ReadAllText(_settingsPath)) : new Settings();
         }
         catch (System.Text.Json.JsonException)
         {
             File.Move(_settingsPath, _settingsPath + ".unreadable", overwrite: true);
-            return (new Settings(), "設定を読めなかったので、最初の状態に戻しました。");
+            _notes.Add("設定を読めなかったので、最初の状態に戻しました。");
+            return new Settings();
         }
     }
 
@@ -232,6 +237,7 @@ internal sealed class Shell : IDisposable
     /// <summary>眠る前に終わらせたいので、終わるまで待つ。</summary>
     private void ClearNow() => Application.Current?.Dispatcher.Invoke(() =>
     {
+        _recorder.Cancel();
         _panel.ForgetDrafts();
         History.ClearUnpinned();
     });

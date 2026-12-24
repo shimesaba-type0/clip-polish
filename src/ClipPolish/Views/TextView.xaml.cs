@@ -21,7 +21,15 @@ public partial class TextView : UserControl
         {
             if (_item is not null)
             {
-                _drafts[_item.Id] = Editor.Text;
+                if (Editor.Text == _item.Text)
+                {
+                    _drafts.Remove(_item.Id);
+                }
+                else
+                {
+                    _drafts[_item.Id] = Editor.Text;
+                }
+
                 ShowCount(_item);
             }
         };
@@ -31,18 +39,16 @@ public partial class TextView : UserControl
 
     internal void Load(ClipItem item)
     {
-        _item = null;
-        Editor.Text = _drafts.GetValueOrDefault(item.Id, item.Text);
-
-        // 前に開いた項目の文字まで「元に戻す」で出てこないようにする
-        Editor.IsUndoEnabled = false;
-        Editor.IsUndoEnabled = true;
+        SetText(_drafts.GetValueOrDefault(item.Id, item.Text));
         Editor.CaretIndex = Editor.Text.Length;
         TitleText.Text = $"{KindNames.Of(item.Kind)}を磨く";
         _item = item;
         ShowCount(item);
         Editor.Focus();
     }
+
+    /// <summary>画面を離れる。直しかけの文字は控えにだけ残す。</summary>
+    internal void Release() => SetText("");
 
     internal void KeepDrafts(Func<Guid, bool> alive)
     {
@@ -71,6 +77,15 @@ public partial class TextView : UserControl
     }
 
     internal void FocusEditor() => Editor.Focus();
+
+    /// <summary>前に開いた項目の文字まで「元に戻す」で出てこないよう、履歴ごと入れ替える。</summary>
+    private void SetText(string text)
+    {
+        _item = null;
+        Editor.IsUndoEnabled = false;
+        Editor.Text = text;
+        Editor.IsUndoEnabled = true;
+    }
 
     private void Paste()
     {

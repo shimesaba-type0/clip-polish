@@ -21,6 +21,8 @@ public class SettingsTests
     [InlineData(null)]
     [InlineData("V")]
     [InlineData("Shift+V")]
+    [InlineData("Ctrl+V")]
+    [InlineData("Alt+Left")]
     [InlineData("Ctrl+")]
     [InlineData("Ctrl+F25")]
     [InlineData("3+V")]
@@ -64,6 +66,7 @@ public class SettingsTests
     [InlineData(Exclusion.ViewerIgnoreFormat, null, true)]
     [InlineData(Exclusion.CanIncludeFormat, 0u, true)]
     [InlineData(Exclusion.CanIncludeFormat, 1u, false)]
+    [InlineData(Exclusion.CanIncludeFormat, null, true)]
     [InlineData("HTML Format", null, false)]
     public void 残すなという印を守る(string format, uint? value, bool excluded) =>
         Assert.Equal(excluded, Exclusion.ByFormat(f => f == format, _ => value));

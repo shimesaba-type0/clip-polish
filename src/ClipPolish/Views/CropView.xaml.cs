@@ -18,8 +18,8 @@ public partial class CropView : UserControl
     private readonly Dictionary<Guid, UndoStack<BitmapSource>> _drafts = [];
 
     private PanelWindow _panel = null!;
-    private ClipItem _item = null!;
-    private UndoStack<BitmapSource> _states = null!;
+    private ClipItem? _item;
+    private UndoStack<BitmapSource>? _states;
     private CropBox _box;
     private double _scale = 1;
     private Point _origin;
@@ -42,8 +42,8 @@ public partial class CropView : UserControl
 
     private sealed record Drag(string Kind, Point Start, CropBox Box);
 
-    private int W => _states.Current.PixelWidth;
-    private int H => _states.Current.PixelHeight;
+    private int W => _states?.Current.PixelWidth ?? 1;
+    private int H => _states?.Current.PixelHeight ?? 1;
 
     internal void Attach(PanelWindow panel) => _panel = panel;
 
@@ -57,6 +57,18 @@ public partial class CropView : UserControl
         (_item, _states) = (item, states);
         TitleText.Text = item.Title;
         ShowState();
+    }
+
+    /// <summary>画面を離れる。何もしていなければ、広げた画像を手放す。</summary>
+    internal void Release()
+    {
+        if (_item is not null && _states is { CanUndo: false, CanRedo: false })
+        {
+            _drafts.Remove(_item.Id);
+        }
+
+        (_item, _states, _drag) = (null, null, null);
+        Picture.Source = null;
     }
 
     internal void KeepDrafts(Func<Guid, bool> alive)
@@ -132,7 +144,7 @@ public partial class CropView : UserControl
 
     private void Undo()
     {
-        if (_states.Undo())
+        if (_states?.Undo() == true)
         {
             ShowState();
         }
@@ -140,7 +152,7 @@ public partial class CropView : UserControl
 
     private void Redo()
     {
-        if (_states.Redo())
+        if (_states?.Redo() == true)
         {
             ShowState();
         }
@@ -148,7 +160,7 @@ public partial class CropView : UserControl
 
     private bool ApplyCrop()
     {
-        if (!_box.Trims(W, H))
+        if (_states is null || !_box.Trims(W, H))
         {
             return false;
         }
@@ -162,11 +174,19 @@ public partial class CropView : UserControl
     private void Paste()
     {
         ApplyCrop();
-        _panel.PasteImage(_item, _states.CanUndo ? _states.Current : null);
+        if (_item is not null && _states is not null)
+        {
+            _panel.PasteImage(_item, _states.CanUndo ? _states.Current : null);
+        }
     }
 
     private void ShowState()
     {
+        if (_states is null)
+        {
+            return;
+        }
+
         Picture.Source = _states.Current;
         SizeText.Text = $"{W} × {H}";
         UndoButton.IsEnabled = _states.CanUndo;
@@ -241,6 +261,11 @@ public partial class CropView : UserControl
     private void OnDown(object sender, MouseButtonEventArgs e)
     {
         Focus();
+        if (_states is null)
+        {
+            return;
+        }
+
         var p = e.GetPosition(Stage);
         _drag = new Drag(KindAt(p), p, _box);
         Stage.CaptureMouse();
@@ -249,6 +274,11 @@ public partial class CropView : UserControl
 
     private void OnMove(object sender, MouseEventArgs e)
     {
+        if (_states is null)
+        {
+            return;
+        }
+
         var p = e.GetPosition(Stage);
         if (_drag is not { } drag)
         {

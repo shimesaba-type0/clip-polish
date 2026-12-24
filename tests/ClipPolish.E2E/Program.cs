@@ -70,7 +70,7 @@ internal static class Program
         catch (Exception e)
         {
             Shot("99-error");
-            Check($"最後まで進む: {e}", false);
+            Check($"最後まで進む: {e}\n{Read(Path.Combine(_data, "error.log"))}", false);
         }
         finally
         {
@@ -314,6 +314,20 @@ internal static class Program
         Shot("11-delete");
         Invoke("元に戻す");
         Check("通知から元に戻せる", Wait(() => Rows().SequenceEqual(before)), string.Join("|", Rows()));
+
+        for (var i = 0; i < 8; i++)
+        {
+            Down_(Delete);
+            Thread.Sleep(30);
+        }
+
+        Up_(Delete);
+        Thread.Sleep(200);
+        Check("Delete を押しっぱなしにしても1件しか消えない", Rows().Count == before.Count - 1, string.Join("|", Rows()));
+        Press(Delete);
+        Thread.Sleep(200);
+        Invoke("元に戻す");
+        Check("続けて消した分もまとめて元に戻せる", Wait(() => Rows().SequenceEqual(before)), string.Join("|", Rows()));
         Press(Esc);
         Wait(() => !Visible());
     }
