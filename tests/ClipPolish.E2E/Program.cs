@@ -67,8 +67,7 @@ internal static class Program
             SettingsScreen();
             PinsSurvive();
             SecondLaunch();
-            _app!.Refresh();
-            Note($"使っているメモリ {_app.WorkingSet64 / 1024 / 1024} MB");
+            LongUse();
         }
         catch (Exception e)
         {
@@ -347,8 +346,7 @@ internal static class Program
         Copy(() => Clipboard.SetText("after huge"));
         Open();
         Check("大きすぎる文字は入れず、次のコピーは入る", Rows() is ["after huge", var second, ..] && second.StartsWith("LOG"), string.Join("|", Rows().Select(r => r[..Math.Min(20, r.Length)])));
-        _app!.Refresh();
-        Note($"長いログの後のメモリ {_app.WorkingSet64 / 1024 / 1024} MB");
+        Note($"長いログの後のメモリ {Memory()} MB");
         Press(Down);
         Press(Delete);
         Press(Esc);
@@ -453,6 +451,46 @@ internal static class Program
         Check("2つ目は起動せず、動いているほうが開く", second.WaitForExit(15000) && Wait(Visible));
         Shot("18-second");
         Check("エラーの記録がない", !File.Exists(Path.Combine(_data, "error.log")), Read(Path.Combine(_data, "error.log")));
+    }
+
+    /// <summary>何日も動かし続けても、メモリが増え続けないこと。</summary>
+    private static void LongUse()
+    {
+        Press(Esc);
+        Wait(() => !Visible());
+        using var a = Sample(1600, 900);
+        using var b = Sample(1500, 850);
+        void Round(int times)
+        {
+            for (var i = 0; i < times; i++)
+            {
+                On(() => Clipboard.SetImage(i % 2 == 0 ? a : b));
+                Thread.Sleep(150);
+                Chord(Ctrl, Alt, 'V');
+                Wait(Visible);
+                if (i % 5 == 0)
+                {
+                    Press(Tab);
+                    Thread.Sleep(80);
+                    Press(Esc);
+                }
+
+                Press(Esc);
+                Wait(() => !Visible());
+            }
+        }
+
+        Round(20);
+        var first = Memory();
+        Round(60);
+        var last = Memory();
+        Check($"開け閉めとコピーを80回くり返しても増え続けない ({first} MB → {last} MB)", last < first + 80);
+    }
+
+    private static long Memory()
+    {
+        _app!.Refresh();
+        return _app.PrivateMemorySize64 / 1024 / 1024;
     }
 
     // ---- 道具 ----

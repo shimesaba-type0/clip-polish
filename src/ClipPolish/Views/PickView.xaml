@@ -87,13 +87,13 @@
                       <TextBlock v:Highlight.Query="{Binding Query}" v:Highlight.Text="{Binding Label}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
                       <TextBlock FontSize="12.5" Foreground="{DynamicResource Sub}" Text="{Binding Sub}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
-                    <Grid x:Name="Big" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0" MaxHeight="132" ClipToBounds="True" Visibility="Collapsed">
-                      <Border Height="132" CornerRadius="7" Visibility="{Binding BigImageVisibility}">
+                    <Grid x:Name="Big" Grid.Row="1" Grid.ColumnSpan="2" MaxHeight="142" ClipToBounds="True" Visibility="Collapsed">
+                      <Border Height="132" Margin="0,10,0,0" CornerRadius="7" Visibility="{Binding BigImageVisibility}">
                         <Border.Background>
                           <ImageBrush ImageSource="{Binding Thumb}" Stretch="{Binding ThumbStretch}" />
                         </Border.Background>
                       </Border>
-                      <TextBlock v:Highlight.Query="{Binding Query}" v:Highlight.Text="{Binding Preview}" LineHeight="21" TextWrapping="Wrap" Visibility="{Binding BigTextVisibility}" />
+                      <TextBlock v:Highlight.Query="{Binding Query}" v:Highlight.Text="{Binding Preview}" Margin="0,10,0,0" LineHeight="21" TextWrapping="Wrap" Visibility="{Binding BigTextVisibility}" />
                     </Grid>
                     <WrapPanel x:Name="Acts" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,10,0,0" Visibility="Collapsed">
                       <Button Tag="paste" Margin="0,0,4,0" Focusable="False" Style="{StaticResource GoButton}">
