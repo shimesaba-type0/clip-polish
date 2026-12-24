@@ -35,7 +35,7 @@ public partial class SettingsView : UserControl
         Choices(KeepChoices, [(KeepFor.UntilPowerOff, "電源を切るまで"), (KeepFor.EightHours, "8時間"), (KeepFor.FourHours, "4時間"), (KeepFor.TwoHours, "2時間")], (s, v) => s.Keep = v);
         Choices(PlaceChoices, [(PanelPlace.Mouse, "マウスのそば"), (PanelPlace.Caret, "入力位置のそば")], (s, v) => s.Place = v);
         Choices(LookChoices, [(Look.Auto, "Windows に合わせる"), (Look.Light, "明るい"), (Look.Dark, "暗い")], (s, v) => s.Look = v);
-        VersionText.Text = $"clip polish {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)}　このアプリは通信をしません。";
+        VersionText.Text = $"clip polish {Assembly.GetExecutingAssembly().GetName().Version}　このアプリは通信をしません。";
     }
 
     internal void Attach(PanelWindow panel) => _panel = panel;

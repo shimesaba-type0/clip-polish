@@ -1,6 +1,9 @@
 <Project>
   <PropertyGroup>
+    <!-- 版の3桁は手で管理する。Actions のビルドは4桁目に実行番号を付ける(例: 0.1.0.12) -->
     <Version>0.1.0</Version>
+    <!-- 製品バージョンにコミットハッシュ(+xxxx)を付けない -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>clip polish</Product>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

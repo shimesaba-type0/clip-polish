@@ -66,6 +66,8 @@ dotnet test tests/ClipPolish.Core.Tests
 dotnet publish src/ClipPolish -c Release -o artifacts/app
 ```
 
+版は `Directory.Build.props` の3桁に、GitHub Actions の実行番号を足した4桁です(例: 0.1.0.12)。
+
 | 場所 | 中身 |
 |---|---|
 | `src/ClipPolish.Core` | 履歴、検索、置き場所の計算など、画面によらない部品 |
