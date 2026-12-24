@@ -1,0 +1,687 @@
+using System.Collections.Specialized;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows.Automation;
+using System.Windows.Forms;
+
+namespace ClipPolish.E2E;
+
+/// <summary>
+/// 本物の Windows の画面で、clip-polish.exe を人と同じように操作して確かめる。
+/// 使い方: ClipPolish.E2E.exe (clip-polish.exe の場所) (スクショを置くフォルダー)
+/// </summary>
+internal static class Program
+{
+    private const int Ctrl = 0x11, Alt = 0x12, Shift = 0x10, Enter = 0x0D, Tab = 0x09, Esc = 0x1B;
+    private const int Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28, Delete = 0x2E, Comma = 0xBC;
+
+    private static readonly List<string> Results = [];
+    private static bool _failed;
+    private static string _exe = "";
+    private static string _out = "";
+    private static string _data = "";
+    private static Form _form = null!;
+    private static TextBox _plain = null!;
+    private static RichTextBox _rich = null!;
+    private static Process? _app;
+
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        _exe = Path.GetFullPath(args[0]);
+        _out = Path.GetFullPath(args[1]);
+        Directory.CreateDirectory(_out);
+        _data = Directory.CreateTempSubdirectory("clip-polish-e2e").FullName;
+        Application.EnableVisualStyles();
+        _plain = new TextBox { Multiline = true, Dock = DockStyle.Top, Height = 260, Font = new Font("Segoe UI", 12), Name = "plain" };
+        _rich = new RichTextBox { Dock = DockStyle.Fill, Font = new Font("Segoe UI", 12), Name = "rich" };
+        _form = new Form { Text = "貼り先の見本", StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(20, 20, 900, 640), BackColor = Color.SteelBlue };
+        _form.Controls.Add(_rich);
+        _form.Controls.Add(_plain);
+        _form.Shown += (_, _) => new Thread(RunAll) { IsBackground = true }.Start();
+        Application.Run(_form);
+        File.WriteAllLines(Path.Combine(_out, "results.txt"), Results);
+        return _failed ? 1 : 0;
+    }
+
+    private static void RunAll()
+    {
+        try
+        {
+            var clock = Stopwatch.StartNew();
+            StartApp();
+            Note($"起動して受け付けるまで {clock.ElapsedMilliseconds} ミリ秒");
+            Text();
+            RichText();
+            ImageCrop();
+            Transparency();
+            FilesAndKinds();
+            Exclusions();
+            DeleteAndUndo();
+            EditText();
+            SettingsScreen();
+            PinsSurvive();
+            SecondLaunch();
+        }
+        catch (Exception e)
+        {
+            Shot("99-error");
+            Check($"最後まで進む: {e}", false);
+        }
+        finally
+        {
+            _app?.Kill();
+            _form.BeginInvoke(_form.Close);
+        }
+    }
+
+    // ---- 場面 ----
+    private static void Text()
+    {
+        Copy(() => Clipboard.SetText("支店のルーターが応答しません"));
+        Copy(() => Clipboard.SetText("switch vlan 10 の設定"));
+        Focus(_plain);
+        SetCursorPos(120, 90);
+        Open();
+        GetWindowRect(Panel(), out var r);
+        Check($"パネルの左上がポインタの右下に出る ({r.Left}, {r.Top})", r.Left is > 120 and < 160 && r.Top is > 90 and < 130);
+        CheckRows("新しい順に並ぶ", "switch vlan 10 の設定", "支店のルーターが応答しません");
+        Shot("01-list");
+        Press(Enter);
+        Check("Enter で元のアプリに貼れる", Wait(() => On(() => _plain.Text) == "switch vlan 10 の設定"), On(() => _plain.Text));
+        Check("貼ったらパネルが閉じる", !Visible());
+
+        On(() => _plain.Clear());
+        Open();
+        Press(Down);
+        Press(Enter);
+        Check("↓ で次を選んで貼れる", Wait(() => On(() => _plain.Text) == "支店のルーターが応答しません"), On(() => _plain.Text));
+
+        On(() => _plain.Clear());
+        Open();
+        foreach (var c in "VLAN")
+        {
+            Press(c);
+        }
+
+        Check("打つと絞り込まれる", Wait(() => Rows().Count == 1), string.Join("|", Rows()));
+        Shot("02-search");
+        Press(Esc);
+        Check("Esc で検索が消える", Wait(() => Rows().Count == 2) && Visible());
+        Press(Esc);
+        Check("もう一度 Esc で閉じる", Wait(() => !Visible()));
+        Check("閉じると元のアプリに戻る", Wait(() => GetForegroundWindow() == On(() => _form.Handle)));
+
+        Open();
+        Chord(Ctrl, Alt, 'V');
+        Check("開くキーをもう一度押すと閉じる", Wait(() => !Visible()));
+
+        Open();
+        SetCursorPos(600, 600);
+        On(() => _form.Activate());
+        Click(400, 500);
+        Check("ほかの窓を押すと閉じる", Wait(() => !Visible()));
+    }
+
+    private static void RichText()
+    {
+        const string rtf = @"{\rtf1\ansi plain {\b BOLD} text}";
+        Copy(() =>
+        {
+            var d = new DataObject();
+            d.SetData(DataFormats.Rtf, rtf);
+            d.SetData(DataFormats.UnicodeText, "plain BOLD text");
+            Clipboard.SetDataObject(d, copy: true);
+        });
+        Focus(_rich);
+        Open();
+        Shot("03-rich");
+        Press(Enter);
+        Check("Enter なら書式も残る", Wait(() => On(() => _rich.Rtf)!.Contains(@"\b ")), On(() => _rich.Rtf)!);
+        On(() => _rich.Clear());
+        Open();
+        Chord(Shift, Enter);
+        Check("Shift+Enter なら文字だけになる", Wait(() => On(() => _rich.Text).Contains("BOLD")) && !On(() => _rich.Rtf)!.Contains(@"\b "), On(() => _rich.Rtf)!);
+        On(() => _rich.Clear());
+    }
+
+    private static void ImageCrop()
+    {
+        Copy(() =>
+        {
+            using var b = Sample(1200, 760);
+            Clipboard.SetImage(b);
+        });
+        Focus(_rich);
+        Open();
+        CheckRows("画像が履歴に入る", "画像", "plain BOLD text");
+        Shot("04-image");
+        Press(Tab);
+        Thread.Sleep(500);
+        Shot("05-crop");
+        Down_(Shift);
+        for (var i = 0; i < 200; i++) Tap(Left, 1);
+        for (var i = 0; i < 100; i++) Tap(Up, 1);
+        Up_(Shift);
+        Thread.Sleep(200);
+        Shot("06-crop-box");
+        Press(Enter);
+        Thread.Sleep(300);
+        Chord(Ctrl, 'Z');
+        Thread.Sleep(200);
+        Chord(Ctrl, 'Y');
+        Thread.Sleep(200);
+        Shot("07-cropped");
+        Chord(Ctrl, Enter);
+        Check("切り抜いた画像が貼れる", Wait(() => On(() => _rich.Rtf)!.Contains(@"\pict")));
+        Check("切り抜いた大きさになる", On(() =>
+        {
+            using var i = Clipboard.GetImage();
+            return i?.Size;
+        }) == new Size(1000, 660), On(() => Clipboard.GetImage()?.Size.ToString()) ?? "なし");
+        Open();
+        CheckRows("磨いた版が先頭に残り、元も残る", "画像(磨いた版)", "画像");
+        Press(Esc);
+
+        // マウスで右下の角を内側へ引く
+        Open();
+        Press(Down);
+        Press(Tab);
+        Thread.Sleep(500);
+        Chord(Ctrl, 'Z');
+        Thread.Sleep(200);
+        var stage = Find("切り抜く範囲", ControlType.Custom) ?? Find("切り抜く範囲", null);
+        if (stage is null)
+        {
+            Check("切り抜きの台が見つかる", false);
+        }
+        else
+        {
+            var s = stage.Current.BoundingRectangle;
+            var k = Math.Min((s.Width - 32) / 1200, (s.Height - 32) / 760);
+            int x = (int)(s.X + s.Width / 2 + 600 * k), y = (int)(s.Y + s.Height / 2 + 380 * k);
+            Drag(x, y, x - 200, y - 120);
+            Shot("08-crop-drag");
+        }
+
+        Press(Esc);
+        Press(Esc);
+        Wait(() => !Visible());
+        On(() => _rich.Clear());
+    }
+
+    private static void Transparency()
+    {
+        Copy(() =>
+        {
+            using var b = new Bitmap(64, 48, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(b))
+            {
+                g.FillRectangle(Brushes.OrangeRed, 32, 0, 32, 48);
+            }
+
+            var png = new MemoryStream();
+            b.Save(png, ImageFormat.Png);
+            var d = new DataObject();
+            d.SetData("PNG", false, png);
+            Clipboard.SetDataObject(d, copy: true);
+        });
+        Focus(_plain);
+        Open();
+        Press(Tab);
+        Thread.Sleep(400);
+        Shot("09-transparent");
+        Down_(Shift);
+        Tap(Left, 1);
+        Up_(Shift);
+        Chord(Ctrl, Enter);
+        Wait(() => !Visible());
+        Thread.Sleep(500);
+        var alpha = On(() =>
+        {
+            using var s = Clipboard.GetData("PNG") as MemoryStream;
+            if (s is null)
+            {
+                return "PNG なし";
+            }
+
+            using var b = new Bitmap(s);
+            return $"{b.Width}x{b.Height} 左上={b.GetPixel(0, 0).A} 右={b.GetPixel(40, 10).A}";
+        });
+        Check("透明な所を残したまま PNG で置く", alpha == "63x48 左上=0 右=255", alpha);
+    }
+
+    private static void FilesAndKinds()
+    {
+        Copy(() => Clipboard.SetFileDropList(new StringCollection { @"C:\Windows\win.ini", @"C:\Windows\System32" }));
+        Copy(() => Clipboard.SetText("https://example.com/docs?page=2"));
+        Focus(_plain);
+        On(() => _plain.Clear());
+        Open();
+        Check("ファイルとリンクも入る", Rows() is ["https://example.com/docs?page=2", "win.ini、System32", ..], string.Join("|", Rows()));
+        for (var i = 0; i < 3; i++) Press(Right);
+        Check("→ で種類をリンクだけにする", Wait(() => Rows() is ["https://example.com/docs?page=2"]), string.Join("|", Rows()));
+        Press(Right);
+        Check("もう一度 → でファイルだけにする", Wait(() => Rows() is ["win.ini、System32"]), string.Join("|", Rows()));
+        Shot("10-files");
+        Press(Enter);
+        Thread.Sleep(600);
+        Check("ファイルはファイルとして置く", On(() => Clipboard.GetFileDropList().Cast<string>().ToArray()) is [@"C:\Windows\win.ini", @"C:\Windows\System32"]);
+    }
+
+    private static void Exclusions()
+    {
+        foreach (var (format, data) in new (string, byte[])[]
+        {
+            ("ExcludeClipboardContentFromMonitorProcessing", [1]),
+            ("Clipboard Viewer Ignore", [1]),
+            ("CanIncludeInClipboardHistory", [0, 0, 0, 0]),
+        })
+        {
+            Copy(() =>
+            {
+                var d = new DataObject();
+                d.SetData(DataFormats.UnicodeText, "secret " + format);
+                d.SetData(format, false, new MemoryStream(data));
+                Clipboard.SetDataObject(d, copy: true);
+            });
+        }
+
+        Copy(() =>
+        {
+            var d = new DataObject();
+            d.SetData(DataFormats.UnicodeText, "ok to keep");
+            d.SetData("CanIncludeInClipboardHistory", false, new MemoryStream([1, 0, 0, 0]));
+            Clipboard.SetDataObject(d, copy: true);
+        });
+        Open();
+        var rows = Rows();
+        Check("残すなという印のあるものは入らない", !rows.Any(r => r.StartsWith("secret")) && rows[0] == "ok to keep", string.Join("|", rows));
+        Press(Esc);
+        Wait(() => !Visible());
+    }
+
+    private static void DeleteAndUndo()
+    {
+        Open();
+        var before = Rows();
+        Press(Delete);
+        Check("Delete で1件消える", Wait(() => Rows().Count == before.Count - 1 && Rows()[0] == before[1]), string.Join("|", Rows()));
+        Shot("11-delete");
+        Invoke("元に戻す");
+        Check("通知から元に戻せる", Wait(() => Rows().SequenceEqual(before)), string.Join("|", Rows()));
+        Press(Esc);
+        Wait(() => !Visible());
+    }
+
+    private static void EditText()
+    {
+        Copy(() => Clipboard.SetText("first\r\nsecond"));
+        Focus(_plain);
+        On(() => _plain.Clear());
+        Open();
+        Press(Tab);
+        Thread.Sleep(300);
+        foreach (var c in "ABC")
+        {
+            Press(c);
+        }
+
+        Shot("12-text");
+        Chord(Ctrl, Alt, 'V');
+        Thread.Sleep(200);
+        Check("編集中に開くキーを押しても消えない", Visible());
+        Chord(Ctrl, Enter);
+        Check("直した文字が貼れる", Wait(() => On(() => _plain.Text).ToLowerInvariant() == "first\r\nsecondabc"), On(() => _plain.Text));
+    }
+
+    private static void SettingsScreen()
+    {
+        Open();
+        Chord(Ctrl, Comma);
+        Thread.Sleep(400);
+        Shot("13-settings");
+        SelectChoice("暗い");
+        Thread.Sleep(300);
+        Shot("14-settings-dark");
+        SelectChoice("4時間");
+        var json = File.ReadAllText(Path.Combine(_data, "settings.json"));
+        Check("設定が保存される", json.Contains("\"Dark\"") && json.Contains("\"FourHours\""), json);
+
+        // 開くキーを変えて、新しいキーで開く
+        Find("パネルを開くキー", ControlType.Edit)!.SetFocus();
+        Thread.Sleep(200);
+        Chord(Ctrl, Shift, 'Y');
+        Thread.Sleep(300);
+        Shot("15-hotkey");
+        Press(Esc);
+        Thread.Sleep(200);
+        Press(Esc);
+        Wait(() => !Visible());
+        Chord(Ctrl, Shift, 'Y');
+        Check("開くキーを変えられる", Wait(Visible));
+        Shot("16-list-dark");
+        Press(Esc);
+        Wait(() => !Visible());
+        Chord(Ctrl, Alt, 'V');
+        Thread.Sleep(400);
+        Check("前のキーでは開かない", !Visible());
+        _app!.Kill();
+        _app.WaitForExit();
+        File.WriteAllText(Path.Combine(_data, "settings.json"), "{}");
+        StartApp();
+    }
+
+    private static void PinsSurvive()
+    {
+        Copy(() => Clipboard.SetText("pin-me-0001"));
+        Copy(() => Clipboard.SetText("forget-me-0002"));
+        Focus(_plain);
+        Open();
+        Press(Down);
+        Chord(Alt, 'P');
+        Check("Alt+P でピンが上に来る", Wait(() => Rows() is ["pin-me-0001", "forget-me-0002"]), string.Join("|", Rows()));
+        Shot("17-pin");
+        Press(Esc);
+        Wait(() => !Visible());
+
+        foreach (var f in Directory.EnumerateFiles(_data, "*", SearchOption.AllDirectories))
+        {
+            var bytes = File.ReadAllBytes(f);
+            foreach (var secret in new[] { "pin-me-0001", "forget-me-0002" })
+            {
+                Check($"{Path.GetFileName(f)} に中身がそのまま書かれていない",
+                    bytes.AsSpan().IndexOf(Encoding.UTF8.GetBytes(secret)) < 0 && bytes.AsSpan().IndexOf(Encoding.Unicode.GetBytes(secret)) < 0);
+            }
+        }
+
+        _app!.Kill();
+        _app.WaitForExit();
+        StartApp();
+        Focus(_plain);
+        Open();
+        CheckRows("起動し直すとピンだけが残る", "pin-me-0001");
+        Check("起動し直すと履歴は消えている", Rows().Count == 1, string.Join("|", Rows()));
+        Press(Esc);
+        Wait(() => !Visible());
+    }
+
+    private static void SecondLaunch()
+    {
+        using var second = Launch();
+        Check("2つ目は起動せず、動いているほうが開く", second.WaitForExit(15000) && Wait(Visible));
+        Shot("18-second");
+        Check("エラーの記録がない", !File.Exists(Path.Combine(_data, "error.log")), Read(Path.Combine(_data, "error.log")));
+    }
+
+    // ---- 道具 ----
+    private static Process Launch()
+    {
+        var start = new ProcessStartInfo(_exe) { UseShellExecute = false };
+        start.Environment["CLIP_POLISH_DATA"] = _data;
+        return Process.Start(start)!;
+    }
+
+    private static void StartApp()
+    {
+        _app = Launch();
+        Focus(_plain);
+        var clock = Stopwatch.StartNew();
+        while (!Visible())
+        {
+            if (_app.HasExited || clock.ElapsedMilliseconds > 60000)
+            {
+                throw new InvalidOperationException("clip-polish.exe が開きません。" + Read(Path.Combine(_data, "error.log")));
+            }
+
+            Chord(Ctrl, Alt, 'V');
+            Wait(Visible, 800);
+        }
+
+        Shot("00-empty");
+        Press(Esc);
+        Wait(() => !Visible());
+    }
+
+    private static string Read(string path) => File.Exists(path) ? File.ReadAllText(path) : "";
+
+    private static void Open()
+    {
+        Chord(Ctrl, Alt, 'V');
+        if (!Wait(Visible))
+        {
+            throw new InvalidOperationException("パネルが開きません");
+        }
+
+        Thread.Sleep(350);
+    }
+
+    private static void Copy(Action set)
+    {
+        On(set);
+        Thread.Sleep(700);
+    }
+
+    private static void CheckRows(string name, params string[] first)
+    {
+        Check(name, Wait(() => Rows().Take(first.Length).SequenceEqual(first)), string.Join("|", Rows()));
+    }
+
+    private static List<string> Rows()
+    {
+        try
+        {
+            return [.. AutomationElement.FromHandle(Panel())
+                .FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem))
+                .Cast<AutomationElement>().Select(e => e.Current.Name)];
+        }
+        catch (ElementNotAvailableException)
+        {
+            return [];
+        }
+    }
+
+    private static AutomationElement? Find(string name, ControlType? type)
+    {
+        Condition c = new PropertyCondition(AutomationElement.NameProperty, name);
+        if (type is not null)
+        {
+            c = new AndCondition(c, new PropertyCondition(AutomationElement.ControlTypeProperty, type));
+        }
+
+        return AutomationElement.FromHandle(Panel()).FindFirst(TreeScope.Descendants, c);
+    }
+
+    private static void Invoke(string name)
+    {
+        if (Find(name, ControlType.Button) is { } b)
+        {
+            ((InvokePattern)b.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+        }
+        else
+        {
+            Check($"「{name}」がある", false);
+        }
+    }
+
+    private static void SelectChoice(string name)
+    {
+        if (Find(name, ControlType.RadioButton) is { } b)
+        {
+            ((SelectionItemPattern)b.GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+        }
+        else
+        {
+            Check($"「{name}」がある", false);
+        }
+    }
+
+    private static IntPtr Panel() => FindWindow(null, "clip polish");
+
+    private static bool Visible() => Panel() is var p && p != IntPtr.Zero && IsWindowVisible(p);
+
+    private static bool Wait(Func<bool> done, int milliseconds = 4000)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!done())
+        {
+            if (clock.ElapsedMilliseconds > milliseconds)
+            {
+                return false;
+            }
+
+            Thread.Sleep(40);
+        }
+
+        return true;
+    }
+
+    private static T On<T>(Func<T> f) => _form.Invoke(f);
+
+    private static void On(Action f) => _form.Invoke(f);
+
+    private static void Focus(Control control)
+    {
+        On(() =>
+        {
+            _form.Activate();
+            SetForegroundWindow(_form.Handle);
+            control.Focus();
+        });
+        Thread.Sleep(150);
+    }
+
+    private static void Press(int key) => Tap(key, 60);
+
+    private static void Tap(int key, int pause)
+    {
+        Down_(key);
+        Up_(key);
+        Thread.Sleep(pause);
+    }
+
+    private static void Chord(params int[] keys)
+    {
+        foreach (var k in keys)
+        {
+            Down_(k);
+        }
+
+        Thread.Sleep(30);
+        foreach (var k in keys.Reverse())
+        {
+            Up_(k);
+        }
+
+        Thread.Sleep(80);
+    }
+
+    private static uint Extended(int key) => key is >= 0x21 and <= 0x2E ? 1u : 0u;
+
+    private static void Down_(int key) => keybd_event((byte)key, (byte)MapVirtualKey((uint)key, 0), Extended(key), UIntPtr.Zero);
+
+    private static void Up_(int key) => keybd_event((byte)key, (byte)MapVirtualKey((uint)key, 0), Extended(key) | 2, UIntPtr.Zero);
+
+    private static void Click(int x, int y)
+    {
+        SetCursorPos(x, y);
+        mouse_event(2, 0, 0, 0, UIntPtr.Zero);
+        mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+        Thread.Sleep(150);
+    }
+
+    private static void Drag(int x1, int y1, int x2, int y2)
+    {
+        SetCursorPos(x1, y1);
+        Thread.Sleep(80);
+        mouse_event(2, 0, 0, 0, UIntPtr.Zero);
+        for (var i = 1; i <= 10; i++)
+        {
+            SetCursorPos(x1 + (x2 - x1) * i / 10, y1 + (y2 - y1) * i / 10);
+            Thread.Sleep(20);
+        }
+
+        mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+        Thread.Sleep(200);
+    }
+
+    private static Bitmap Sample(int width, int height)
+    {
+        var b = new Bitmap(width, height, PixelFormat.Format32bppRgb);
+        using var g = Graphics.FromImage(b);
+        g.Clear(Color.FromArgb(44, 138, 138));
+        g.FillRectangle(Brushes.White, 80, 70, width - 300, height - 200);
+        using var font = new Font("Segoe UI", 28);
+        g.DrawString("clip polish", font, Brushes.Teal, 120, 110);
+        g.FillEllipse(Brushes.Coral, width - 260, height - 240, 200, 200);
+        return b;
+    }
+
+    private static void Shot(string name)
+    {
+        var area = Screen.PrimaryScreen!.Bounds;
+        using var b = new Bitmap(area.Width, area.Height);
+        using (var g = Graphics.FromImage(b))
+        {
+            g.CopyFromScreen(area.Location, Point.Empty, area.Size);
+        }
+
+        b.Save(Path.Combine(_out, name + ".png"), ImageFormat.Png);
+    }
+
+    private static void Check(string name, bool ok, string seen = "")
+    {
+        _failed |= !ok;
+        Note($"{(ok ? "OK " : "NG ")} {name}{(ok || seen.Length == 0 ? "" : $"\n     実際: {seen}")}");
+        if (!ok)
+        {
+            Shot($"ng-{Results.Count:00}");
+        }
+    }
+
+    private static void Note(string line)
+    {
+        Results.Add(line);
+        Console.WriteLine(line);
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string? cls, string title);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetCursorPos(int x, int y);
+
+    [DllImport("user32.dll")]
+    private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+
+    [DllImport("user32.dll")]
+    private static extern void mouse_event(uint flags, int x, int y, int data, UIntPtr extra);
+
+    [DllImport("user32.dll")]
+    private static extern uint MapVirtualKey(uint code, uint type);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+}

@@ -1,0 +1,238 @@
+using System.IO;
+using System.Security.Cryptography;
+using System.Windows;
+using System.Windows.Threading;
+using ClipPolish.Core;
+using ClipPolish.Win32;
+using Microsoft.Win32;
+
+namespace ClipPolish;
+
+/// <summary>部品をつなぐ所。履歴・設定・ホットキー・パネル・トレイを1つずつ持つ。</summary>
+internal sealed class Shell : IDisposable
+{
+    private const int OpenId = 1;
+    private const int CaptureId = 2;
+    private const int DelayedId = 3;
+
+    private readonly string _settingsPath;
+    private readonly PinFile _pins;
+    private readonly MessageWindow _window = new();
+    private readonly ClipboardWriter _writer;
+    private readonly ClipboardRecorder _recorder;
+    private readonly Tray _tray;
+    private readonly PanelWindow _panel;
+    private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMinutes(1) };
+    private readonly string? _startupNote;
+
+    public Shell(string folder)
+    {
+        _settingsPath = Path.Combine(folder, "settings.json");
+        (Settings, _startupNote) = LoadSettings();
+        _pins = new PinFile(Path.Combine(folder, "pins.dat"), Protect, Unprotect);
+        var (pins, broken) = _pins.Load();
+        if (broken is not null)
+        {
+            _startupNote = $"ピンを読めませんでした。元のファイルは {Path.GetFileName(broken)} という名前で残しています。";
+        }
+
+        History.LoadPins(pins);
+        History.PinsChanged += SavePins;
+        _writer = new ClipboardWriter(_window);
+        _recorder = new ClipboardRecorder(_window, History, Settings);
+        _panel = new PanelWindow(this);
+        _tray = new Tray(this);
+        _clock.Tick += (_, _) => History.Expire(DateTimeOffset.Now, Settings.Keep);
+        SystemEvents.SessionSwitch += OnSessionSwitch;
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
+    }
+
+    public History History { get; } = new();
+
+    public Settings Settings { get; }
+
+    public void Start(bool quiet)
+    {
+        _clock.Start();
+        var failed = RegisterHotkeys();
+        if (!_window.Listening)
+        {
+            Say("コピーを見張れません。clip polish を起動し直してください。");
+        }
+        else if (failed.Count > 0)
+        {
+            Say($"{string.Join("、", failed)} は、ほかのアプリが使っています。設定で別のキーに変えられます。");
+        }
+        else if (_startupNote is not null)
+        {
+            Say(_startupNote);
+        }
+        else if (!quiet)
+        {
+            Say($"動き始めました。コピーしてから {Settings.OpenKey} で開けます。");
+        }
+    }
+
+    /// <returns>登録できなかったキー。</returns>
+    public List<string> RegisterHotkeys()
+    {
+        var failed = new List<string>();
+        foreach (var (id, text, action) in new (int, string, Action)[]
+        {
+            (OpenId, Settings.OpenKey, OnOpenKey),
+            (CaptureId, Settings.CaptureKey, Capture),
+            (DelayedId, Settings.DelayedCaptureKey, CaptureLater),
+        })
+        {
+            if (!Hotkey.TryParse(text, out var key) || !_window.Register(id, key, action))
+            {
+                failed.Add(text);
+            }
+        }
+
+        return failed;
+    }
+
+    public void SuspendHotkeys()
+    {
+        _window.Unregister(OpenId);
+        _window.Unregister(CaptureId);
+        _window.Unregister(DelayedId);
+    }
+
+    public void OpenPanel() => _panel.Open(ForegroundApp.Current(_writer));
+
+    public void OpenSettings()
+    {
+        OpenPanel();
+        _panel.ShowSettings();
+    }
+
+    public void Capture()
+    {
+        _panel.HideIfPicking();
+        if (!ClipPolish.Capture.Start())
+        {
+            Say("Snipping Tool を開けませんでした。");
+        }
+    }
+
+    public async void CaptureLater()
+    {
+        _panel.HideIfPicking();
+        await Task.Delay(TimeSpan.FromSeconds(Settings.CaptureDelaySeconds));
+        Capture();
+    }
+
+    public void TogglePause()
+    {
+        _recorder.Paused = !_recorder.Paused;
+        _tray.ShowPaused(_recorder.Paused);
+        Say(_recorder.Paused ? "記録を止めました。コピーしても履歴に残りません。" : "記録を再開しました。");
+    }
+
+    public void ClearFromTray()
+    {
+        var (count, _) = History.ClearUnpinned();
+        Say(count > 0 ? $"履歴を{count}件消しました。ピンは残っています。" : "消す履歴はありません。");
+    }
+
+    public void SaveSettings()
+    {
+        try
+        {
+            AtomicFile.Write(_settingsPath, System.Text.Encoding.UTF8.GetBytes(Settings.ToJson()));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Say("設定を保存できませんでした。");
+        }
+    }
+
+    public void Say(string message) => _tray.Say(message);
+
+    public void Quit() => Application.Current.Shutdown();
+
+    public void Dispose()
+    {
+        SystemEvents.SessionSwitch -= OnSessionSwitch;
+        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
+        _clock.Stop();
+        _tray.Dispose();
+        _window.Dispose();
+    }
+
+    private static byte[] Protect(byte[] data) => ProtectedData.Protect(data, null, DataProtectionScope.CurrentUser);
+
+    private static byte[] Unprotect(byte[] data) => ProtectedData.Unprotect(data, null, DataProtectionScope.CurrentUser);
+
+    private void OnOpenKey()
+    {
+        if (_panel.IsVisible && _panel.IsActive)
+        {
+            _panel.OnHotkeyWhileOpen();
+        }
+        else
+        {
+            OpenPanel();
+        }
+    }
+
+    private (Settings, string?) LoadSettings()
+    {
+        try
+        {
+            return (File.Exists(_settingsPath) ? Settings.Parse(File.ReadAllText(_settingsPath)) : new Settings(), null);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            File.Move(_settingsPath, _settingsPath + ".unreadable", overwrite: true);
+            return (new Settings(), "設定を読めなかったので、最初の状態に戻しました。");
+        }
+    }
+
+    private void SavePins()
+    {
+        try
+        {
+            _pins.Save(History.Items);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            Say("ピンを保存できませんでした。終了するとピンの変更が消えます。");
+        }
+    }
+
+    private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason == SessionSwitchReason.SessionLock && Settings.ClearOnLock)
+        {
+            ClearNow();
+        }
+    }
+
+    private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Suspend && Settings.ClearOnSleep)
+        {
+            ClearNow();
+        }
+    }
+
+    private void OnPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category == UserPreferenceCategory.General)
+        {
+            Application.Current?.Dispatcher.BeginInvoke(_panel.ApplyLook);
+        }
+    }
+
+    /// <summary>眠る前に終わらせたいので、終わるまで待つ。</summary>
+    private void ClearNow() => Application.Current?.Dispatcher.Invoke(() =>
+    {
+        _panel.ForgetDrafts();
+        History.ClearUnpinned();
+    });
+}

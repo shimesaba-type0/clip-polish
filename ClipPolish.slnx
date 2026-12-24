@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ClipPolish.Core/ClipPolish.Core.csproj" />
+    <Project Path="src/ClipPolish/ClipPolish.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ClipPolish.Core.Tests/ClipPolish.Core.Tests.csproj" />
+    <Project Path="tests/ClipPolish.E2E/ClipPolish.E2E.csproj" />
+  </Folder>
+</Solution>

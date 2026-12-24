@@ -1,0 +1,140 @@
+<UserControl x:Class="ClipPolish.Views.PickView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:ClipPolish"
+             xmlns:v="clr-namespace:ClipPolish.Views">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition />
+    </Grid.RowDefinitions>
+
+    <DockPanel Margin="18,12,10,6" LastChildFill="True">
+      <l:Icon Kind="Search" DockPanel.Dock="Left" />
+      <Button x:Name="CloseButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Focusable="False" ToolTip="閉じる (Esc)" AutomationProperties.Name="閉じる">
+        <l:Icon Kind="Close" />
+      </Button>
+      <Button x:Name="GearButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Focusable="False" ToolTip="設定 (Ctrl+,)" AutomationProperties.Name="設定">
+        <l:Icon Kind="Gear" />
+      </Button>
+      <Grid Margin="6,0,0,0">
+        <TextBlock x:Name="Placeholder" Margin="4,0,0,0" VerticalAlignment="Center" FontSize="17" Foreground="{DynamicResource Sub}" Text="履歴を探す" IsHitTestVisible="False" />
+        <TextBox x:Name="SearchBox" Height="40" VerticalContentAlignment="Center" Style="{StaticResource Input}" Background="Transparent" BorderThickness="0"
+                 Padding="2,0" FontSize="17" AutomationProperties.Name="履歴を探す" />
+      </Grid>
+    </DockPanel>
+
+    <StackPanel x:Name="Kinds" Grid.Row="1" Margin="12,0,12,10" Orientation="Horizontal" />
+
+    <Border Grid.Row="2" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
+      <Grid>
+        <ListBox x:Name="Rows" Padding="10,0,4,10" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Ink}" Focusable="False"
+                 AutomationProperties.Name="履歴" HorizontalContentAlignment="Stretch"
+                 VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Standard">
+          <ListBox.Template>
+            <ControlTemplate TargetType="ListBox">
+              <ScrollViewer Focusable="False" Padding="{TemplateBinding Padding}" CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <ItemsPresenter />
+              </ScrollViewer>
+            </ControlTemplate>
+          </ListBox.Template>
+          <ListBox.ItemContainerStyle>
+            <Style TargetType="ListBoxItem">
+              <Setter Property="Focusable" Value="False" />
+              <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="ListBoxItem">
+                    <ContentPresenter />
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
+              <EventSetter Event="PreviewMouseLeftButtonDown" Handler="OnRowMouseDown" />
+              <EventSetter Event="PreviewMouseRightButtonDown" Handler="OnRowRightClick" />
+            </Style>
+          </ListBox.ItemContainerStyle>
+          <ListBox.ItemTemplate>
+            <DataTemplate DataType="{x:Type v:Row}">
+              <StackPanel>
+                <DockPanel Margin="8,14,8,4" Visibility="{Binding HeaderVisibility}" TextElement.Foreground="{DynamicResource Sub}" TextElement.FontSize="12.5">
+                  <l:Icon Kind="Pin" Width="15" Height="15" Margin="0,0,5,0" Visibility="{Binding HeaderPinVisibility}" />
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding HeaderNote}" />
+                  <TextBlock FontWeight="SemiBold" Text="{Binding Header}" />
+                </DockPanel>
+                <Border x:Name="Card" Padding="9,8" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="10">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="44" />
+                      <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Border Width="44" Height="36" CornerRadius="6" Background="{DynamicResource Field}">
+                      <Grid>
+                        <l:Icon Kind="{Binding Icon}" Foreground="{DynamicResource Accent}" Visibility="{Binding IconVisibility}" />
+                        <Border CornerRadius="6" Visibility="{Binding BigImageVisibility}">
+                          <Border.Background>
+                            <ImageBrush ImageSource="{Binding Thumb}" Stretch="UniformToFill" />
+                          </Border.Background>
+                        </Border>
+                      </Grid>
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="13,0,0,0" VerticalAlignment="Center">
+                      <TextBlock v:Highlight.Query="{Binding Query}" v:Highlight.Text="{Binding Label}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                      <TextBlock FontSize="12.5" Foreground="{DynamicResource Sub}" Text="{Binding Sub}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Grid x:Name="Big" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0" MaxHeight="132" ClipToBounds="True" Visibility="Collapsed">
+                      <Border Height="132" CornerRadius="7" Visibility="{Binding BigImageVisibility}">
+                        <Border.Background>
+                          <ImageBrush ImageSource="{Binding Thumb}" Stretch="{Binding ThumbStretch}" />
+                        </Border.Background>
+                      </Border>
+                      <TextBlock v:Highlight.Query="{Binding Query}" v:Highlight.Text="{Binding Preview}" LineHeight="21" TextWrapping="Wrap" Visibility="{Binding BigTextVisibility}" />
+                    </Grid>
+                    <WrapPanel x:Name="Acts" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,10,0,0" Visibility="Collapsed">
+                      <Button Tag="paste" Margin="0,0,4,0" Focusable="False" Style="{StaticResource GoButton}">
+                        <StackPanel Orientation="Horizontal">
+                          <TextBlock Text="貼る" />
+                          <Border Style="{StaticResource KeyCap}"><TextBlock FontSize="11.5" Text="Enter" /></Border>
+                        </StackPanel>
+                      </Button>
+                      <Button Tag="polish" Margin="0,0,4,0" Focusable="False" Style="{StaticResource AltButton}" Visibility="{Binding PolishVisibility}">
+                        <StackPanel Orientation="Horizontal">
+                          <TextBlock Text="磨く" />
+                          <Border Style="{StaticResource KeyCap}"><TextBlock FontSize="11.5" Text="Tab" /></Border>
+                        </StackPanel>
+                      </Button>
+                      <Button Tag="plain" Margin="0,0,4,0" Content="書式なし" Focusable="False" Style="{StaticResource AltButton}" ToolTip="文字だけを貼る (Shift+Enter)" Visibility="{Binding PlainVisibility}" />
+                      <Button Tag="pin" x:Name="PinButton" Focusable="False" Style="{StaticResource IconButton}" ToolTip="{Binding PinTip}" AutomationProperties.Name="{Binding PinTip}">
+                        <l:Icon Kind="Pin" />
+                      </Button>
+                      <Button Tag="delete" Focusable="False" Style="{StaticResource IconButton}" ToolTip="消す (Delete)" AutomationProperties.Name="消す">
+                        <l:Icon Kind="Trash" />
+                      </Button>
+                    </WrapPanel>
+                  </Grid>
+                </Border>
+              </StackPanel>
+              <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Item.Pinned}" Value="True">
+                  <Setter TargetName="PinButton" Property="Foreground" Value="{DynamicResource Coral}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                  <Setter TargetName="Card" Property="Background" Value="{DynamicResource Clear}" />
+                  <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Edge}" />
+                  <Setter TargetName="Big" Property="Visibility" Value="Visible" />
+                  <Setter TargetName="Acts" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+              </DataTemplate.Triggers>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock x:Name="Empty" Margin="24,48" HorizontalAlignment="Center" Foreground="{DynamicResource Sub}" LineHeight="24" TextAlignment="Center" TextWrapping="Wrap" />
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

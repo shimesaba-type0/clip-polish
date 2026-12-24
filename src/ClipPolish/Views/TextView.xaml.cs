@@ -1,0 +1,89 @@
+using System.Globalization;
+using System.Windows.Controls;
+using System.Windows.Input;
+using ClipPolish.Core;
+
+namespace ClipPolish.Views;
+
+/// <summary>貼る前に文字を直す画面。</summary>
+public partial class TextView : UserControl
+{
+    private readonly Dictionary<Guid, string> _drafts = [];
+    private PanelWindow _panel = null!;
+    private ClipItem? _item;
+
+    public TextView()
+    {
+        InitializeComponent();
+        BackButton.Click += (_, _) => _panel.BackToPick();
+        PasteButton.Click += (_, _) => Paste();
+        Editor.TextChanged += (_, _) =>
+        {
+            if (_item is not null)
+            {
+                _drafts[_item.Id] = Editor.Text;
+                ShowCount(_item);
+            }
+        };
+    }
+
+    internal void Attach(PanelWindow panel) => _panel = panel;
+
+    internal void Load(ClipItem item)
+    {
+        _item = null;
+        Editor.Text = _drafts.GetValueOrDefault(item.Id, item.Text);
+
+        // 前に開いた項目の文字まで「元に戻す」で出てこないようにする
+        Editor.IsUndoEnabled = false;
+        Editor.IsUndoEnabled = true;
+        Editor.CaretIndex = Editor.Text.Length;
+        TitleText.Text = $"{KindNames.Of(item.Kind)}を磨く";
+        _item = item;
+        ShowCount(item);
+        Editor.Focus();
+    }
+
+    internal void KeepDrafts(Func<Guid, bool> alive)
+    {
+        foreach (var id in _drafts.Keys.Where(id => !alive(id)).ToList())
+        {
+            _drafts.Remove(id);
+        }
+    }
+
+    /// <returns>このキーを使ったら true。</returns>
+    internal bool OnKey(Key key, ModifierKeys mods)
+    {
+        if (key == Key.Enter && mods == ModifierKeys.Control)
+        {
+            Paste();
+            return true;
+        }
+
+        if (key == Key.Escape)
+        {
+            _panel.BackToPick();
+            return true;
+        }
+
+        return false;
+    }
+
+    internal void FocusEditor() => Editor.Focus();
+
+    private void Paste()
+    {
+        if (_item is not null && Editor.Text.Length > 0)
+        {
+            _panel.PasteText(_item, Editor.Text);
+        }
+    }
+
+    private void ShowCount(ClipItem item)
+    {
+        var before = new StringInfo(item.Text).LengthInTextElements;
+        var after = new StringInfo(Editor.Text).LengthInTextElements;
+        CountText.Text = before == after ? $"{after}文字" : $"{before}文字 → {after}文字";
+    }
+}

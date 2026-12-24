@@ -1,0 +1,66 @@
+name: ci
+
+on:
+  pull_request:
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 部品のテストと、全体のコンパイル。Windows の時間を使う前に、ここで間違いを見つける
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - run: dotnet test tests/ClipPolish.Core.Tests -c Release
+      - run: dotnet build ClipPolish.slnx -c Release
+
+  # 本物の Windows の画面で exe を操作して確かめ、試せる zip を作る
+  windows:
+    needs: core
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: exe を作る
+        run: dotnet publish src/ClipPolish -c Release -o artifacts/app
+      - name: 画面を広くする
+        continue-on-error: true
+        shell: powershell
+        run: Set-DisplayResolution -Width 1600 -Height 900 -Force
+      - name: 画面を操作して確かめる
+        run: dotnet run --project tests/ClipPolish.E2E -c Release -- artifacts/app/clip-polish.exe artifacts/screens
+      - name: スクショを残す
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: artifacts/screens
+          retention-days: 7
+      - name: ハッシュを付ける
+        shell: pwsh
+        run: |
+          Copy-Item LICENSE, README.md artifacts/app
+          $h = (Get-FileHash artifacts/app/clip-polish.exe -Algorithm SHA256).Hash.ToLower()
+          "$h  clip-polish.exe" | Set-Content artifacts/app/SHA256SUMS.txt
+          Get-ChildItem artifacts/app | Select-Object Name, Length | Format-Table
+          Get-Content artifacts/app/SHA256SUMS.txt
+      - name: 試せる版を残す
+        uses: actions/upload-artifact@v4
+        with:
+          name: clip-polish-win-x64
+          path: artifacts/app
+          retention-days: 30
