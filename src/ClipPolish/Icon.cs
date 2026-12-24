@@ -41,6 +41,12 @@ public sealed class Icon : FrameworkElement
         set => SetValue(KindProperty, value);
     }
 
+    public Brush Foreground
+    {
+        get => (Brush)GetValue(ForegroundProperty);
+        set => SetValue(ForegroundProperty, value);
+    }
+
     protected override Size MeasureOverride(Size availableSize) => new(20, 20);
 
     protected override void OnRender(DrawingContext drawingContext)
@@ -51,7 +57,7 @@ public sealed class Icon : FrameworkElement
         }
 
         var scale = Math.Min(ActualWidth, ActualHeight) / 24;
-        var pen = new Pen((Brush)GetValue(ForegroundProperty), 1.7)
+        var pen = new Pen(Foreground, 1.7)
         {
             StartLineCap = PenLineCap.Round,
             EndLineCap = PenLineCap.Round,

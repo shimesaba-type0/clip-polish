@@ -5,7 +5,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <!-- UI Automation のため -->
     <UseWPF>true</UseWPF>
-    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <NoWarn>$(NoWarn);WFO0003;WFDEV005</NoWarn>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
   <ItemGroup>
