@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -6,9 +7,11 @@ using ClipPolish.Core;
 namespace ClipPolish.Views;
 
 /// <summary>一覧の1行。表示用で、絞り込むたびに作り直す。</summary>
-public sealed class Row(ClipItem item, string query, string header, string headerNote)
+public sealed class Row(ClipItem item, string query, string header, string headerNote) : INotifyPropertyChanged
 {
     private const int PreviewLength = 1500;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
 
     public ClipItem Item => item;
     public string Query => query;
@@ -55,6 +58,8 @@ public sealed class Row(ClipItem item, string query, string header, string heade
     public Visibility PlainVisibility => Show(item.HasFormatting || item.Kind == ClipKind.File);
     public Visibility PolishVisibility => Show(item.Kind != ClipKind.File);
     public string PinTip => item.Pinned ? "ピンを外す (Alt+P)" : "ピン留め (Alt+P)";
+
+    public void UpdateTime() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Sub)));
 
     private static Visibility Show(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
 }

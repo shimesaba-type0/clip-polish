@@ -28,6 +28,12 @@ internal interface IPasteTarget
     /// <summary>渡す相手がまだあるか。</summary>
     bool Exists { get; }
 
+    /// <summary>
+    /// 開いたままのパネルが、使う直前に呼ぶ。その間に別のアプリへ移っていたら、そちらを返す。
+    /// 行き先が決まっているもの(呼び出し元の編集欄など)は、自分を返せばよい。
+    /// </summary>
+    IPasteTarget Latest();
+
     /// <summary>文字の入力位置。わからなければ null。</summary>
     RectI? Caret { get; }
 
@@ -38,27 +44,21 @@ internal interface IPasteTarget
     Task<PasteResult> PasteAsync(ClipItem item, bool plain, Action leave);
 }
 
-/// <summary>パネルを開いたときに前にあったアプリ。</summary>
+/// <summary>いちばん最近使ったアプリ。作ったときの窓に貼る。</summary>
 internal sealed class ForegroundApp : IPasteTarget
 {
-    private static readonly string[] Shell = ["Shell_TrayWnd", "Shell_SecondaryTrayWnd", "NotifyIconOverflowWindow", "TopLevelWindowForOverflowXamlIsland", "Progman", "WorkerW"];
-
     private readonly IntPtr _window;
+    private readonly RecentApps _recent;
     private readonly ClipboardWriter _writer;
 
-    private ForegroundApp(IntPtr window, ClipboardWriter writer)
+    public ForegroundApp(RecentApps recent, ClipboardWriter writer)
     {
-        _window = window;
-        _writer = writer;
-        Caret = window == IntPtr.Zero ? null : Native.CaretOf(window);
+        (_recent, _writer) = (recent, writer);
+        _window = recent.Latest;
+        Caret = _window == IntPtr.Zero ? null : Native.CaretOf(_window);
     }
 
-    public static ForegroundApp Current(ClipboardWriter writer)
-    {
-        var w = Native.GetForegroundWindow();
-        var ours = Native.PidOf(w) == Environment.ProcessId;
-        return new ForegroundApp(ours || Shell.Contains(Native.ClassOf(w)) ? IntPtr.Zero : w, writer);
-    }
+    public IPasteTarget Latest() => new ForegroundApp(_recent, _writer);
 
     public bool Exists => _window != IntPtr.Zero && Native.IsWindow(_window);
 

@@ -18,6 +18,7 @@ internal sealed class Shell : IDisposable
     private readonly string _settingsPath;
     private readonly PinFile _pins;
     private readonly MessageWindow _window = new();
+    private readonly RecentApps _recent = new();
     private readonly ClipboardWriter _writer;
     private readonly ClipboardRecorder _recorder;
     private readonly Tray _tray;
@@ -43,7 +44,11 @@ internal sealed class Shell : IDisposable
         _recorder.Missed += Say;
         _panel = new PanelWindow(this);
         _tray = new Tray(this);
-        _clock.Tick += (_, _) => History.Expire(DateTimeOffset.Now, Settings.Keep);
+        _clock.Tick += (_, _) =>
+        {
+            History.Expire(DateTimeOffset.Now, Settings.Keep);
+            _panel.UpdateTimes();
+        };
         SystemEvents.SessionSwitch += OnSessionSwitch;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
         SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
@@ -104,7 +109,7 @@ internal sealed class Shell : IDisposable
         _window.Unregister(DelayedId);
     }
 
-    public void OpenPanel() => _panel.Open(ForegroundApp.Current(_writer));
+    public void OpenPanel() => _panel.Open(new ForegroundApp(_recent, _writer));
 
     public void OpenSettings()
     {
@@ -114,7 +119,7 @@ internal sealed class Shell : IDisposable
 
     public void Capture()
     {
-        _panel.HideIfPicking();
+        _panel.LeavePicture();
         if (!ClipPolish.Capture.Start())
         {
             Say("Snipping Tool を開けませんでした。");
@@ -123,7 +128,6 @@ internal sealed class Shell : IDisposable
 
     public async void CaptureLater()
     {
-        _panel.HideIfPicking();
         await Task.Delay(TimeSpan.FromSeconds(Settings.CaptureDelaySeconds));
         Capture();
     }
@@ -164,6 +168,7 @@ internal sealed class Shell : IDisposable
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
         _clock.Stop();
+        _recent.Dispose();
         _tray.Dispose();
         _window.Dispose();
     }

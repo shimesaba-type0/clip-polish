@@ -40,7 +40,8 @@ public partial class PickView : UserControl
         }
 
         SearchBox.TextChanged += (_, _) => Refresh();
-        CloseButton.Click += (_, _) => _panel.Dismiss();
+        CloseButton.Click += (_, _) => _panel.ClosePanel();
+        StayBox.Click += (_, _) => _panel.SetStay(StayBox.IsChecked == true);
         GearButton.Click += (_, _) => _panel.ShowSettings();
         Rows.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((_, e) =>
         {
@@ -76,6 +77,19 @@ public partial class PickView : UserControl
 
     /// <summary>次に並べ直すとき、これを選んだ状態にする。</summary>
     internal void Prefer(ClipItem item) => _selected = item.Id;
+
+    internal void PreferNewest() => _selected = _panel.History.Items.FirstOrDefault(i => !i.Pinned)?.Id;
+
+    internal void ShowStay(bool on) => StayBox.IsChecked = on;
+
+    /// <summary>開いたままでも「何分前」が古くならないようにする。</summary>
+    internal void UpdateTimes()
+    {
+        foreach (var row in Rows.Items.OfType<Row>())
+        {
+            row.UpdateTime();
+        }
+    }
 
     internal void FocusSearch() => SearchBox.Focus();
 
@@ -152,6 +166,9 @@ public partial class PickView : UserControl
                 return true;
             case Key.P when mods == ModifierKeys.Alt:
                 Act("pin");
+                return true;
+            case Key.K when mods == ModifierKeys.Alt:
+                _panel.SetStay(!_panel.Stay);
                 return true;
             case >= Key.D1 and <= Key.D9 when mods == ModifierKeys.Alt:
                 Select(key - Key.D1);

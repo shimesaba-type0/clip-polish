@@ -19,6 +19,8 @@ internal static class Program
     private const int Ctrl = 0x11, Alt = 0x12, Shift = 0x10, Enter = 0x0D, Tab = 0x09, Esc = 0x1B;
     private const int Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28, Delete = 0x2E, Comma = 0xBC;
 
+    private const string SecondTitle = "2つ目の貼り先";
+
     private static readonly List<string> Results = [];
     private static bool _failed;
     private static string _exe = "";
@@ -32,6 +34,11 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args[0] == "--target")
+        {
+            return RunTarget();
+        }
+
         _exe = Path.GetFullPath(args[0]);
         _out = Path.GetFullPath(args[1]);
         Directory.CreateDirectory(_out);
@@ -68,6 +75,7 @@ internal static class Program
             PinsSurvive();
             SecondLaunch();
             LongUse();
+            StayOpen();
         }
         catch (Exception e)
         {
@@ -493,6 +501,105 @@ internal static class Program
         return _app.PrivateMemorySize64 / 1024 / 1024;
     }
 
+    /// <summary>開いたままのパネルから、2つのアプリへ続けて貼る。</summary>
+    private static void StayOpen()
+    {
+        using var other = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--target") { UseShellExecute = false })!;
+        try
+        {
+            IntPtr second = default;
+            Wait(() => (second = FindWindow(null, SecondTitle)) != IntPtr.Zero && IsWindowVisible(second), 15000);
+            string SecondText() => ((ValuePattern)AutomationElement.FromHandle(second)
+                .FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "second"))
+                .GetCurrentPattern(ValuePattern.Pattern)).Current.Value;
+
+            Copy(() => Clipboard.SetText("stay-one"));
+            Focus(_plain);
+            On(() => _plain.Clear());
+            SetCursorPos(500, 200);
+            Open();
+            Chord(Alt, 'K');
+            Thread.Sleep(200);
+            Shot("21-stay");
+            GetWindowRect(Panel(), out var before);
+
+            Press(Enter);
+            Check("開いたまま: 1つ目のアプリに貼れる", Wait(() => On(() => _plain.Text) == "stay-one"), On(() => _plain.Text));
+            Check("開いたまま: 貼っても閉じない", Visible());
+
+            Click(1150, 120);
+            Check("開いたまま: ほかのアプリに移っても閉じない", GetForegroundWindow() == second && Visible());
+            Shot("22-stay-other-app");
+            Chord(Ctrl, Alt, 'V');
+            Check("開いたまま: 開くキーでパネルに移る", Wait(() => GetForegroundWindow() == Panel()));
+            Press(Enter);
+            Check("開いたまま: 続けて2つ目のアプリに貼れる", Wait(() => SecondText() == "stay-one"), SecondText());
+            Check("開いたまま: 貼った後は2つ目のアプリに戻る", Wait(() => GetForegroundWindow() == second));
+
+            Copy(() => Clipboard.SetText("stay-two"));
+            Check("開いたまま: 新しいコピーがその場で並ぶ", Wait(() => Rows() is ["stay-two", ..]), string.Join("|", Rows().Take(3)));
+
+            // パネルのボタンをマウスで押す
+            var paste = Find("貼る", ControlType.Button)!.Current.BoundingRectangle;
+            Click((int)(paste.X + paste.Width / 2), (int)(paste.Y + paste.Height / 2));
+            Check("開いたまま: マウスで押しても、使っていたアプリに貼れる", Wait(() => SecondText() == "stay-onestay-two"), SecondText());
+
+            Click(300, 32); // 1つ目のアプリの題名の帯
+            Chord(Ctrl, Alt, 'V');
+            Wait(() => GetForegroundWindow() == Panel());
+            Press(Enter);
+            Check("開いたまま: 1つ目に戻って貼れる", Wait(() => On(() => _plain.Text) == "stay-onestay-two"), On(() => _plain.Text));
+
+            Chord(Ctrl, Alt, 'V');
+            Wait(() => GetForegroundWindow() == Panel());
+            Press(Tab);
+            Thread.Sleep(300);
+            Press('Z');
+            Chord(Ctrl, Enter);
+            Check("開いたまま: 磨いて貼ると一覧に戻る",
+                Wait(() => On(() => _plain.Text).ToLowerInvariant() == "stay-onestay-twostay-twoz") && Wait(() => Rows() is [var top, ..] && top.ToLowerInvariant() == "stay-twoz"),
+                On(() => _plain.Text) + " / " + string.Join("|", Rows().Take(3)));
+
+            Chord(Ctrl, Alt, 'V');
+            Wait(() => GetForegroundWindow() == Panel());
+            Press(Esc);
+            Check("開いたまま: Esc で元のアプリに戻り、パネルは残る", Wait(() => GetForegroundWindow() == On(() => _form.Handle)) && Visible());
+            GetWindowRect(Panel(), out var after);
+            Check("開いたまま: 場所が変わらない", (before.Left, before.Top, before.Right, before.Bottom) == (after.Left, after.Top, after.Right, after.Bottom), $"({before.Left}, {before.Top}) → ({after.Left}, {after.Top})");
+
+            Chord(Ctrl, Alt, 'P');
+            Check("開いたまま: 撮影の間は画像に写らない", Wait(() => GetWindowDisplayAffinity(Panel(), out var a) && a == 0x11));
+            Shot("23-stay-capture");
+            Press(Esc);
+            Thread.Sleep(500);
+            Copy(() => Clipboard.SetText("stay-three"));
+            Check("開いたまま: 撮り終えたら元に戻る", Wait(() => GetWindowDisplayAffinity(Panel(), out var a) && a == 0));
+
+            Click(300, 32); // 1つ目のアプリの題名の帯
+            Chord(Ctrl, Alt, 'V');
+            Wait(() => GetForegroundWindow() == Panel());
+            Chord(Alt, 'K');
+            Thread.Sleep(200);
+            Click(300, 32);
+            Check("開いたままをやめると、ほかの窓に移ったとき閉じる", Wait(() => !Visible()));
+            Check("最後までエラーの記録がない", !File.Exists(Path.Combine(_data, "error.log")), Read(Path.Combine(_data, "error.log")));
+        }
+        finally
+        {
+            other.Kill();
+        }
+    }
+
+    /// <summary>別のプロセスとして動く、2つ目の貼り先。</summary>
+    private static int RunTarget()
+    {
+        Application.EnableVisualStyles();
+        var form = new Form { Text = SecondTitle, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(1000, 20, 500, 300) };
+        form.Controls.Add(new TextBox { Name = "second", Multiline = true, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 12) });
+        Application.Run(form);
+        return 0;
+    }
+
     // ---- 道具 ----
     private static Process Launch()
     {
@@ -726,6 +833,9 @@ internal static class Program
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr FindWindow(string? cls, string title);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowDisplayAffinity(IntPtr hwnd, out uint affinity);
 
     [DllImport("user32.dll")]
     private static extern bool IsWindowVisible(IntPtr hwnd);

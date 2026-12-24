@@ -43,6 +43,14 @@ public partial class PanelWindow : Window
     /// <summary>貼っている途中。キーを受け付けない。</summary>
     private bool _pasting;
 
+    /// <summary>貼っても、ほかの窓に移っても閉じない。</summary>
+    private bool _stay;
+
+    /// <summary>開いたままのパネルの場所。</summary>
+    private (int X, int Y) _home;
+
+    private readonly DispatcherTimer _pictureTimer = new() { Interval = TimeSpan.FromSeconds(30) };
+
     internal PanelWindow(Shell shell)
     {
         Shell = shell;
@@ -62,6 +70,8 @@ public partial class PanelWindow : Window
         // Alt+Tab の一覧に出さない (WS_EX_TOOLWINDOW)
         Native.SetWindowLongPtr(_handle, -20, Native.GetWindowLongPtr(_handle, -20) | 0x80);
         _glassWorks = Backdrop.Apply(_handle);
+        HwndSource.FromHwnd(_handle)!.AddHook(KeepGlass);
+        _pictureTimer.Tick += (_, _) => BackInPicture();
         ApplyLook();
         shell.History.Changed += OnHistoryChanged;
         _toastTimer.Tick += (_, _) => HideToast();
@@ -82,9 +92,9 @@ public partial class PanelWindow : Window
 
     internal void Open(IPasteTarget target)
     {
-        if (IsVisible && _mode != Mode.Pick)
+        if (IsVisible && (_stay || _mode != Mode.Pick))
         {
-            // 磨いている途中なら、続きのまま貼り先だけ新しくする
+            // 開いたままか、磨いている途中なら、続きのまま貼り先だけ新しくする
             if (target.Exists)
             {
                 _target = target;
@@ -114,18 +124,78 @@ public partial class PanelWindow : Window
         }
     }
 
-    /// <summary>何も貼らずに閉じて、元のアプリに戻る。</summary>
+    /// <summary>何も貼らずに元のアプリに戻る。開いたままにしているときは、閉じずに戻る。</summary>
     internal void Dismiss()
     {
+        if (_stay)
+        {
+            _target?.Latest().TakeFocus();
+            return;
+        }
+
         _target?.TakeFocus();
         HidePanel();
     }
 
-    internal void HideIfPicking()
+    /// <summary>開いたままにしていても閉じる。</summary>
+    internal void ClosePanel()
     {
-        if (IsVisible && _mode is Mode.Pick or Mode.Options)
+        SetStay(false);
+        Dismiss();
+    }
+
+    internal bool Stay => _stay;
+
+    internal void SetStay(bool on)
+    {
+        if (_stay == on)
+        {
+            return;
+        }
+
+        _stay = on;
+        if (on)
+        {
+            Native.GetWindowRect(_handle, out var r);
+            _home = (r.Left, r.Top);
+            Toast("開いたままにします。貼っても閉じません");
+        }
+        else
+        {
+            // ふだんの動きに戻しても、今の場所から動かさない
+            _mouse = _home;
+            _caret = null;
+            _target = _target?.Latest();
+        }
+
+        Pick.ShowStay(on);
+    }
+
+    /// <summary>今の画面を撮る前に、写り込まないようにする。</summary>
+    internal void LeavePicture()
+    {
+        if (!IsVisible)
+        {
+            return;
+        }
+
+        if (!_stay && _mode is (Mode.Pick or Mode.Options))
         {
             HidePanel();
+            return;
+        }
+
+        // 見えたまま、撮った画像にだけ写らないようにする (WDA_EXCLUDEFROMCAPTURE)
+        Native.SetWindowDisplayAffinity(_handle, 0x11);
+        _pictureTimer.Stop();
+        _pictureTimer.Start();
+    }
+
+    internal void UpdateTimes()
+    {
+        if (IsVisible && _mode == Mode.Pick)
+        {
+            Pick.UpdateTimes();
         }
     }
 
@@ -165,7 +235,7 @@ public partial class PanelWindow : Window
 
     internal async void Paste(ClipItem item, bool plain)
     {
-        var target = _target;
+        var target = _stay ? _target?.Latest() : _target;
         if (target is null || _pasting)
         {
             return;
@@ -175,7 +245,7 @@ public partial class PanelWindow : Window
         PasteResult result;
         try
         {
-            result = await target.PasteAsync(item, plain, HidePanel);
+            result = await target.PasteAsync(item, plain, () => LeaveAfter(item));
         }
         finally
         {
@@ -185,14 +255,42 @@ public partial class PanelWindow : Window
         switch (result)
         {
             case PasteResult.Elevated:
-                Shell.Say("管理者権限のアプリには貼れません。クリップボードに入れたので、Ctrl+V で貼ってください。");
+                Tell("管理者権限のアプリには貼れません。クリップボードに入れたので、Ctrl+V で貼ってください。");
                 break;
             case PasteResult.NoTarget:
-                Shell.Say("クリップボードに入れました。貼りたい所で Ctrl+V を押してください。");
+                Tell("クリップボードに入れました。貼りたい所で Ctrl+V を押してください。");
                 break;
             case PasteResult.ClipboardBusy:
                 Toast("ほかのアプリがクリップボードを使っていて、貼れませんでした。もう一度試してください");
                 break;
+        }
+    }
+
+    /// <summary>貼り先に移る。開いたままなら、磨く画面からは一覧に戻しておく。</summary>
+    private void LeaveAfter(ClipItem item)
+    {
+        if (!_stay)
+        {
+            HidePanel();
+        }
+        else if (_mode != Mode.Pick)
+        {
+            Switch(Mode.Pick);
+            Pick.Prefer(item);
+            Pick.Refresh();
+        }
+    }
+
+    /// <summary>パネルが見えていればその中で、見えていなければトレイから知らせる。</summary>
+    private void Tell(string message)
+    {
+        if (IsVisible)
+        {
+            Toast(message);
+        }
+        else
+        {
+            Shell.Say(message);
         }
     }
 
@@ -304,7 +402,7 @@ public partial class PanelWindow : Window
     protected override void OnDeactivated(EventArgs e)
     {
         base.OnDeactivated(e);
-        if (IsVisible && _mode == Mode.Pick)
+        if (IsVisible && _mode == Mode.Pick && !_stay)
         {
             HidePanel();
         }
@@ -316,6 +414,7 @@ public partial class PanelWindow : Window
         if (!Application.Current.Dispatcher.HasShutdownStarted)
         {
             e.Cancel = true;
+            SetStay(false);
             HidePanel();
         }
 
@@ -382,10 +481,39 @@ public partial class PanelWindow : Window
         Crop.KeepDrafts(alive.Contains);
         Words.KeepDrafts(alive.Contains);
         Images.KeepThumbs(alive.Contains);
+        BackInPicture();
         if (IsVisible && _mode == Mode.Pick)
         {
+            if (!IsActive)
+            {
+                // ほかのアプリでコピーしたとき。開き直したのと同じように、いま入ったものを選ぶ
+                Pick.PreferNewest();
+            }
+
             Pick.Refresh();
         }
+    }
+
+    /// <summary>撮った画像に写らない状態をやめる。</summary>
+    private void BackInPicture()
+    {
+        if (_pictureTimer.IsEnabled)
+        {
+            _pictureTimer.Stop();
+            Native.SetWindowDisplayAffinity(_handle, 0);
+        }
+    }
+
+    /// <summary>ほかの窓に移っても、すりガラスが不透明に変わらないよう、前にいるときの見た目を保つ。</summary>
+    private IntPtr KeepGlass(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg != Native.WM_NCACTIVATE)
+        {
+            return IntPtr.Zero;
+        }
+
+        handled = true;
+        return Native.DefWindowProc(hwnd, msg, 1, -1);
     }
 
     private void Switch(Mode mode)
@@ -440,11 +568,11 @@ public partial class PanelWindow : Window
             _ => (430, 600),
         };
         Native.GetWindowRect(_handle, out var now);
-        var (x, y) = _mode == Mode.Pick ? _mouse
+        var (x, y) = _mode == Mode.Pick ? _stay ? _home : _mouse
             : _moved.TryGetValue(_mode, out var m) ? m
             : IsVisible ? (now.Left, now.Top)
             : _mouse;
-        if (_mode == Mode.Pick && Settings.Place == PanelPlace.Caret && _caret is { } at)
+        if (_mode == Mode.Pick && !_stay && Settings.Place == PanelPlace.Caret && _caret is { } at)
         {
             (x, y) = (at.X, at.Y);
         }
@@ -453,6 +581,7 @@ public partial class PanelWindow : Window
         int w = (int)Math.Round(width * scale), h = (int)Math.Round(height * scale);
         var rect = _mode switch
         {
+            Mode.Pick when _stay => Placement.KeepAt(x, y, w, h, area, scale),
             Mode.Pick when Settings.Place == PanelPlace.Caret && _caret is { } c => Placement.NearCaret(c, w, h, area, scale),
             Mode.Pick => Placement.NearMouse(x, y, w, h, area, _caret, scale),
             Mode.Crop or Mode.Words when !_moved.ContainsKey(_mode) => Placement.Center(w, h, area, scale),
@@ -477,10 +606,14 @@ public partial class PanelWindow : Window
         }
 
         DragMove();
+        Native.GetWindowRect(_handle, out var r);
         if (_mode != Mode.Pick)
         {
-            Native.GetWindowRect(_handle, out var r);
             _moved[_mode] = (r.Left, r.Top);
+        }
+        else if (_stay)
+        {
+            _home = (r.Left, r.Top);
         }
     }
 }
