@@ -95,6 +95,10 @@ jobs:
           retention-days: 30
 
   flameshot-trial: # 一時的
+    strategy:
+      fail-fast: false
+      matrix:
+        ver: ["12.1.0", "15.0.0"]
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -118,7 +122,22 @@ jobs:
         continue-on-error: true
         shell: powershell
         run: Set-DisplayResolution -Width 1600 -Height 900 -Force
-      - run: choco install flameshot -y --no-progress
+      - run: choco install flameshot --version ${{ matrix.ver }} -y --no-progress
+      - name: じかに起動してみる
+        shell: pwsh
+        run: |
+          Get-ChildItem 'C:\Program Files\Flameshot\bin' -Filter *.exe | Select-Object Name, Length | Format-Table
+          foreach ($t in @(@('flameshot.exe','gui'), @('flameshot.exe','gui --clipboard'), @('flameshot.exe','gui -c'), @('flameshot-cli.exe','gui --clipboard'), @('flameshot.exe',''))) {
+            $a = @{ FilePath = "C:\Program Files\Flameshot\bin\$($t[0])"; PassThru = $true; RedirectStandardOutput = 'o.txt'; RedirectStandardError = 'e.txt' }
+            if ($t[1]) { $a.ArgumentList = $t[1] }
+            $p = Start-Process @a
+            Start-Sleep 5
+            $all = (Get-Process flameshot* -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name):$($_.Id)" }) -join ' '
+            "TRIAL $($t -join ' ') : 終了 $($p.HasExited) $($p.ExitCode) / 動いているもの $all"
+            Get-Content o.txt, e.txt
+            Get-Process flameshot* -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep 1
+          }
       - run: dotnet run --project tests/ClipPolish.E2E -c Release -- artifacts/app/clip-polish.exe artifacts/screens
         env:
           TRY_FLAMESHOT: 1
