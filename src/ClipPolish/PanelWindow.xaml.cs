@@ -43,11 +43,16 @@ public partial class PanelWindow : Window
     /// <summary>貼っている途中。キーを受け付けない。</summary>
     private bool _pasting;
 
+    private static readonly string Try = Environment.GetEnvironmentVariable("CLIP_POLISH_TRY") ?? "0";
+
     /// <summary>貼っても、ほかの窓に移っても閉じない。</summary>
     private bool _stay;
 
-    /// <summary>開いたままのパネルの場所。</summary>
-    private (int X, int Y) _home;
+    /// <summary>一覧の場所。開いたままにするか手で動かしたら決まり、開き直すと忘れる。</summary>
+    private (int X, int Y)? _home;
+
+    /// <summary>履歴の先頭。新しいコピーが入ったことに気づくために覚えておく。</summary>
+    private Guid? _newest;
 
     private readonly DispatcherTimer _pictureTimer = new() { Interval = TimeSpan.FromSeconds(30) };
 
@@ -70,7 +75,11 @@ public partial class PanelWindow : Window
         // Alt+Tab の一覧に出さない (WS_EX_TOOLWINDOW)
         Native.SetWindowLongPtr(_handle, -20, Native.GetWindowLongPtr(_handle, -20) | 0x80);
         _glassWorks = Backdrop.Apply(_handle);
-        HwndSource.FromHwnd(_handle)!.AddHook(KeepGlass);
+        if (Try != "1")
+        {
+            HwndSource.FromHwnd(_handle)!.AddHook(KeepGlass);
+        }
+
         _pictureTimer.Tick += (_, _) => BackInPicture();
         ApplyLook();
         shell.History.Changed += OnHistoryChanged;
@@ -108,6 +117,7 @@ public partial class PanelWindow : Window
         _caret = target.Caret;
         Native.GetCursorPos(out var p);
         _mouse = (p.X, p.Y);
+        _home = null;
         History.Expire(DateTimeOffset.Now, Settings.Keep);
         HideToast();
         Switch(Mode.Pick);
@@ -162,9 +172,6 @@ public partial class PanelWindow : Window
         }
         else
         {
-            // ふだんの動きに戻しても、今の場所から動かさない
-            _mouse = _home;
-            _caret = null;
             _target = _target?.Latest();
         }
 
@@ -434,7 +441,8 @@ public partial class PanelWindow : Window
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
 
         // 押しっぱなしで次々に消えたり、切り抜いた勢いで貼ってしまったりしないようにする
-        if (_pasting || (e.IsRepeat && _mode != Mode.Words && key is (Key.Enter or Key.Delete)))
+        if (_pasting || (e.IsRepeat && _mode != Mode.Words
+            && (key is (Key.Enter or Key.Delete) || (key == Key.K && Keyboard.Modifiers == ModifierKeys.Alt))))
         {
             e.Handled = true;
             return;
@@ -482,14 +490,21 @@ public partial class PanelWindow : Window
         Words.KeepDrafts(alive.Contains);
         Images.KeepThumbs(alive.Contains);
         BackInPicture();
-        if (IsVisible && _mode == Mode.Pick)
+        var newest = History.Items.FirstOrDefault(i => !i.Pinned)?.Id;
+        var added = newest != _newest && (_newest is not { } old || alive.Contains(old));
+        _newest = newest;
+        if (!IsVisible || _mode != Mode.Pick)
         {
-            if (!IsActive)
-            {
-                // ほかのアプリでコピーしたとき。開き直したのと同じように、いま入ったものを選ぶ
-                Pick.PreferNewest();
-            }
+            return;
+        }
 
+        if (added && !IsActive)
+        {
+            // 開いたままで、ほかのアプリでコピーしたとき。前の検索に隠れないよう、開き直したのと同じ状態にする
+            Pick.Reset();
+        }
+        else
+        {
             Pick.Refresh();
         }
     }
@@ -539,9 +554,22 @@ public partial class PanelWindow : Window
 
     private void BringUp()
     {
-        Place();
-        Show();
-        Place();
+        // 開いたままなら、置いてある場所から動かさない
+        if (!IsVisible || !_stay)
+        {
+            Place();
+            Show();
+            if (Try != "3")
+            {
+                Place();
+            }
+
+            if (Try == "2")
+            {
+                Native.RedrawWindow(_handle, IntPtr.Zero, IntPtr.Zero, 0x0085);
+            }
+        }
+
         Activate();
         Native.SetForegroundWindow(_handle);
         switch (_mode)
@@ -568,11 +596,11 @@ public partial class PanelWindow : Window
             _ => (430, 600),
         };
         Native.GetWindowRect(_handle, out var now);
-        var (x, y) = _mode == Mode.Pick ? _stay ? _home : _mouse
+        var (x, y) = _mode == Mode.Pick ? _home ?? _mouse
             : _moved.TryGetValue(_mode, out var m) ? m
             : IsVisible ? (now.Left, now.Top)
             : _mouse;
-        if (_mode == Mode.Pick && !_stay && Settings.Place == PanelPlace.Caret && _caret is { } at)
+        if (_mode == Mode.Pick && _home is null && Settings.Place == PanelPlace.Caret && _caret is { } at)
         {
             (x, y) = (at.X, at.Y);
         }
@@ -581,7 +609,7 @@ public partial class PanelWindow : Window
         int w = (int)Math.Round(width * scale), h = (int)Math.Round(height * scale);
         var rect = _mode switch
         {
-            Mode.Pick when _stay => Placement.KeepAt(x, y, w, h, area, scale),
+            Mode.Pick when _home is not null => Placement.KeepAt(x, y, w, h, area, scale),
             Mode.Pick when Settings.Place == PanelPlace.Caret && _caret is { } c => Placement.NearCaret(c, w, h, area, scale),
             Mode.Pick => Placement.NearMouse(x, y, w, h, area, _caret, scale),
             Mode.Crop or Mode.Words when !_moved.ContainsKey(_mode) => Placement.Center(w, h, area, scale),
@@ -611,7 +639,7 @@ public partial class PanelWindow : Window
         {
             _moved[_mode] = (r.Left, r.Top);
         }
-        else if (_stay)
+        else
         {
             _home = (r.Left, r.Top);
         }

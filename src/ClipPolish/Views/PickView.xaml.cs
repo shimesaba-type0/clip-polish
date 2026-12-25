@@ -34,7 +34,10 @@ public partial class PickView : UserControl
             {
                 _kind = kind;
                 Refresh();
-                SearchBox.Focus();
+                if (_panel.IsActive)
+                {
+                    SearchBox.Focus();
+                }
             };
             Kinds.Children.Add(pill);
         }
@@ -77,8 +80,6 @@ public partial class PickView : UserControl
 
     /// <summary>次に並べ直すとき、これを選んだ状態にする。</summary>
     internal void Prefer(ClipItem item) => _selected = item.Id;
-
-    internal void PreferNewest() => _selected = _panel.History.Items.FirstOrDefault(i => !i.Pinned)?.Id;
 
     internal void ShowStay(bool on) => StayBox.IsChecked = on;
 

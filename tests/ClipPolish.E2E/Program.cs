@@ -62,6 +62,7 @@ internal static class Program
             var clock = Stopwatch.StartNew();
             StartApp();
             Note($"起動して受け付けるまで {clock.ElapsedMilliseconds} ミリ秒");
+            PaintTrial();
             Text();
             RichText();
             ImageCrop();
@@ -468,6 +469,7 @@ internal static class Program
         Wait(() => !Visible());
         using var a = Sample(1600, 900);
         using var b = Sample(1500, 850);
+        var blank = 0;
         void Round(int times)
         {
             for (var i = 0; i < times; i++)
@@ -476,6 +478,12 @@ internal static class Program
                 Thread.Sleep(150);
                 Chord(Ctrl, Alt, 'V');
                 Wait(Visible);
+                if (i % 4 == 0)
+                {
+                    Thread.Sleep(150);
+                    blank += Drawn() ? 0 : 1;
+                }
+
                 if (i % 5 == 0)
                 {
                     Press(Tab);
@@ -493,6 +501,7 @@ internal static class Program
         Round(60);
         var last = Memory();
         Check($"開け閉めとコピーを80回くり返しても増え続けない ({first} MB → {last} MB)", last < first + 80);
+        Check("何度開いても中身が描かれる", blank == 0, $"20回のうち {blank} 回が空");
     }
 
     private static long Memory()
@@ -521,6 +530,7 @@ internal static class Program
             Chord(Alt, 'K');
             Thread.Sleep(200);
             Shot("21-stay");
+            Check("開いたまま: 開いてすぐ中身が描かれている", Drawn());
             GetWindowRect(Panel(), out var before);
 
             Press(Enter);
@@ -537,7 +547,7 @@ internal static class Program
             Check("開いたまま: 貼った後は2つ目のアプリに戻る", Wait(() => GetForegroundWindow() == second));
 
             Copy(() => Clipboard.SetText("stay-two"));
-            Check("開いたまま: 新しいコピーがその場で並ぶ", Wait(() => Rows() is ["stay-two", ..]), string.Join("|", Rows().Take(3)));
+            Check("開いたまま: 新しいコピーがその場で並ぶ", Wait(() => Rows() is ["pin-me-0001", "stay-two", ..]), string.Join("|", Rows().Take(3)));
 
             // パネルのボタンをマウスで押す
             var paste = Find("貼る", ControlType.Button)!.Current.BoundingRectangle;
@@ -557,7 +567,7 @@ internal static class Program
             Press('Z');
             Chord(Ctrl, Enter);
             Check("開いたまま: 磨いて貼ると一覧に戻る",
-                Wait(() => On(() => _plain.Text).ToLowerInvariant() == "stay-onestay-twostay-twoz") && Wait(() => Rows() is [var top, ..] && top.ToLowerInvariant() == "stay-twoz"),
+                Wait(() => On(() => _plain.Text).ToLowerInvariant() == "stay-onestay-twostay-twoz") && Wait(() => Rows() is [_, var top, ..] && top.ToLowerInvariant() == "stay-twoz"),
                 On(() => _plain.Text) + " / " + string.Join("|", Rows().Take(3)));
 
             Chord(Ctrl, Alt, 'V');
@@ -567,21 +577,42 @@ internal static class Program
             GetWindowRect(Panel(), out var after);
             Check("開いたまま: 場所が変わらない", (before.Left, before.Top, before.Right, before.Bottom) == (after.Left, after.Top, after.Right, after.Bottom), $"({before.Left}, {before.Top}) → ({after.Left}, {after.Top})");
 
+            // 言葉で絞ったまま置いておいても、新しいコピーは隠れない
+            Chord(Ctrl, Alt, 'V');
+            Wait(() => GetForegroundWindow() == Panel());
+            foreach (var c in "ONE")
+            {
+                Press(c);
+            }
+
+            CheckRows("開いたまま: 言葉で絞れる", "stay-one");
+            Click(300, 32);
+            Copy(() => Clipboard.SetText("stay-three"));
+            Check("開いたまま: 絞ったまま離れても、新しいコピーが並ぶ", Wait(() => Rows() is ["pin-me-0001", "stay-three", ..]), string.Join("|", Rows().Take(3)));
+            Check("開いたまま: 新しいコピーが並んでも、使っているアプリが前のまま", GetForegroundWindow() == On(() => _form.Handle));
+            Check("開いたまま: 中身が描かれている", Drawn());
+
+            void Toggle(string when)
+            {
+                Click(300, 32);
+                Chord(Ctrl, Alt, 'V');
+                Check($"{when}: パネルに移れる", Wait(() => GetForegroundWindow() == Panel()));
+                Chord(Alt, 'K');
+                Thread.Sleep(200);
+            }
+
+            Toggle("開いたままをやめる前");
+            Click(300, 32);
+            Check("開いたままをやめると、ほかの窓に移ったとき閉じる", Wait(() => !Visible()));
+
+            Toggle("もう一度開いたままにする前");
             Chord(Ctrl, Alt, 'P');
             Check("開いたまま: 撮影の間は画像に写らない", Wait(() => GetWindowDisplayAffinity(Panel(), out var a) && a == 0x11));
             Shot("23-stay-capture");
             Press(Esc);
             Thread.Sleep(500);
-            Copy(() => Clipboard.SetText("stay-three"));
+            Copy(() => Clipboard.SetText("stay-four"));
             Check("開いたまま: 撮り終えたら元に戻る", Wait(() => GetWindowDisplayAffinity(Panel(), out var a) && a == 0));
-
-            Click(300, 32); // 1つ目のアプリの題名の帯
-            Chord(Ctrl, Alt, 'V');
-            Wait(() => GetForegroundWindow() == Panel());
-            Chord(Alt, 'K');
-            Thread.Sleep(200);
-            Click(300, 32);
-            Check("開いたままをやめると、ほかの窓に移ったとき閉じる", Wait(() => !Visible()));
             Check("最後までエラーの記録がない", !File.Exists(Path.Combine(_data, "error.log")), Read(Path.Combine(_data, "error.log")));
         }
         finally
@@ -601,6 +632,88 @@ internal static class Program
     }
 
     // ---- 道具 ----
+    /// <summary>一覧の所に、何か描かれているか。背景だけなら、色はほとんど1つしかない。</summary>
+    private static bool Drawn()
+    {
+        GetWindowRect(Panel(), out var r);
+        using var b = new Bitmap(r.Right - r.Left - 40, 300);
+        using (var g = Graphics.FromImage(b))
+        {
+            g.CopyFromScreen(r.Left + 20, r.Top + 110, 0, 0, b.Size);
+        }
+
+        var colors = new HashSet<int>();
+        for (var y = 0; y < b.Height; y += 2)
+        {
+            for (var x = 0; x < b.Width; x += 2)
+            {
+                colors.Add(b.GetPixel(x, y).ToArgb());
+            }
+        }
+
+        return colors.Count > 12;
+    }
+
+    // TRY-BEGIN
+    private static void PaintTrial()
+    {
+        foreach (var way in new[] { "0", "1", "2", "3" })
+        {
+            Environment.SetEnvironmentVariable("CLIP_POLISH_TRY", way);
+            if (_app is { HasExited: false })
+            {
+                _app.Kill();
+                _app.WaitForExit();
+            }
+
+            StartApp();
+            var bad = new List<string>();
+            var late = 0;
+            void See(string what)
+            {
+                Thread.Sleep(150);
+                if (!Drawn())
+                {
+                    bad.Add(what);
+                    Thread.Sleep(600);
+                    late += Drawn() ? 0 : 1;
+                    if (bad.Count == 1)
+                    {
+                        Shot($"29-blank-{way}");
+                    }
+                }
+            }
+
+            using var img = Sample(1200, 700);
+            for (var i = 0; i < 30; i++)
+            {
+                Copy(() => { if (i % 4 == 3) { Clipboard.SetImage(img); } else { Clipboard.SetText("paint " + i); } });
+                Focus(_plain);
+                Chord(Ctrl, Alt, 'V');
+                Wait(Visible);
+                See($"{i}");
+                if (i % 5 == 0)
+                {
+                    Press(Tab);
+                    Thread.Sleep(150);
+                    Press(Esc);
+                    See($"{i}e");
+                }
+
+                Press(i % 3 == 0 ? Enter : Esc);
+                Wait(() => !Visible());
+            }
+
+            Note($"描画の試し {way}: 空 {bad.Count} 回 (0.6秒後も空 {late}) [{string.Join(",", bad)}]");
+        }
+
+        Environment.SetEnvironmentVariable("CLIP_POLISH_TRY", null);
+        _app!.Kill();
+        _app.WaitForExit();
+        StartApp();
+    }
+
+    // TRY-END
     private static Process Launch()
     {
         var start = new ProcessStartInfo(_exe) { UseShellExecute = false };

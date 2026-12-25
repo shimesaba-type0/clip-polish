@@ -51,14 +51,15 @@ internal sealed class ForegroundApp : IPasteTarget
     private readonly RecentApps _recent;
     private readonly ClipboardWriter _writer;
 
-    public ForegroundApp(RecentApps recent, ClipboardWriter writer)
+    private ForegroundApp(IntPtr window, RecentApps recent, ClipboardWriter writer)
     {
-        (_recent, _writer) = (recent, writer);
-        _window = recent.Latest;
+        (_window, _recent, _writer) = (window, recent, writer);
         Caret = _window == IntPtr.Zero ? null : Native.CaretOf(_window);
     }
 
-    public IPasteTarget Latest() => new ForegroundApp(_recent, _writer);
+    public static ForegroundApp Front(RecentApps recent, ClipboardWriter writer) => new(recent.Front, recent, writer);
+
+    public IPasteTarget Latest() => new ForegroundApp(_recent.Latest, _recent, _writer);
 
     public bool Exists => _window != IntPtr.Zero && Native.IsWindow(_window);
 
@@ -83,7 +84,9 @@ internal sealed class ForegroundApp : IPasteTarget
         await Until(() => !new[] { 0x0D, 0x09, 0x10, 0x11, 0x12 }.Any(Native.IsDown), 1500);
         TakeFocus();
         leave();
-        if (!Exists)
+
+        // デスクトップに貼れるのはファイルだけ
+        if (!Exists || (Native.ClassOf(_window) is "Progman" or "WorkerW" && (plain || item.Kind != ClipKind.File)))
         {
             return PasteResult.NoTarget;
         }

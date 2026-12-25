@@ -2,16 +2,19 @@ namespace ClipPolish.Win32;
 
 /// <summary>
 /// 前に出たアプリの窓を、新しい順に覚える。開いたままのパネルは、ここを見て貼り先を決める。
-/// clip polish 自身の窓、タスクバー、スタートメニュー、切り替え画面は数えない。
+/// clip polish 自身の窓、タスクバー、スタートメニュー、切り替え画面は数えない。デスクトップはファイルを貼れるので数える。
 /// </summary>
 internal sealed class RecentApps : IDisposable
 {
     private const int Max = 20;
 
+    /// <summary>スタートメニューや検索の窓。パネルを出すと閉じるので、貼り先にできない。</summary>
+    private const string SearchClass = "Windows.UI.Core.CoreWindow";
+
     private static readonly string[] NotApps =
     [
         "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "NotifyIconOverflowWindow", "TopLevelWindowForOverflowXamlIsland",
-        "Progman", "WorkerW", "Windows.UI.Core.CoreWindow", "XamlExplorerHostIslandWindow", "MultitaskingViewFrame",
+        SearchClass, "XamlExplorerHostIslandWindow", "MultitaskingViewFrame",
         "ForegroundStaging", "TaskSwitcherWnd",
     ];
 
@@ -30,6 +33,9 @@ internal sealed class RecentApps : IDisposable
         _hook = Native.SetWinEventHook(3, 3, IntPtr.Zero, _callback, 0, 0, 2);
         Note(Native.GetForegroundWindow());
     }
+
+    /// <summary>パネルを新しく開くときの貼り先。検索を開いていたら、関係のない前のアプリには貼らない。</summary>
+    public IntPtr Front => Native.ClassOf(Native.GetForegroundWindow()) == SearchClass ? IntPtr.Zero : Latest;
 
     /// <summary>いちばん最近使った、まだ画面にある窓。なければ 0。</summary>
     public IntPtr Latest

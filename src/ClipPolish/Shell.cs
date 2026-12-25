@@ -109,7 +109,7 @@ internal sealed class Shell : IDisposable
         _window.Unregister(DelayedId);
     }
 
-    public void OpenPanel() => _panel.Open(new ForegroundApp(_recent, _writer));
+    public void OpenPanel() => _panel.Open(ForegroundApp.Front(_recent, _writer));
 
     public void OpenSettings()
     {

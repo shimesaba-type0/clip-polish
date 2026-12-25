@@ -83,11 +83,11 @@ internal sealed class ClipboardRecorder
         }
 
         _timer.Stop();
-        if (raw == RawClip.TooLong)
+        if (ReferenceEquals(raw, RawClip.TooLong))
         {
             Missed?.Invoke($"コピーした文字が大きすぎて({ClipboardAccess.MaxText / 1024 / 1024} MB 超)、履歴に残せませんでした。ふつうの Ctrl+V では貼れます。");
         }
-        else if (raw != RawClip.Skip)
+        else if (!ReferenceEquals(raw, RawClip.Skip))
         {
             var from = _source.Name.Length > 0 ? _source : _front;
             await (_queue = AddInTurn(_queue, ToItem(raw, from, DateTimeOffset.Now), _generation));

@@ -8,6 +8,8 @@ namespace ClipPolish.Win32;
 /// <summary>クリップボードから読み取った生の中身。</summary>
 internal sealed record RawClip(string? Text, byte[]? Html, byte[]? Rtf, byte[]? Png, byte[]? Dib, IReadOnlyList<string> Files)
 {
+    // 下の2つは中身が同じなので、== ではなく ReferenceEquals で見分ける
+
     /// <summary>履歴に残さないもの。</summary>
     public static readonly RawClip Skip = new(null, null, null, null, null, []);
 

@@ -165,6 +165,9 @@ internal static class Native
     public static extern bool IsWindowVisible(IntPtr hwnd);
 
     [DllImport("user32.dll")]
+    public static extern bool RedrawWindow(IntPtr hwnd, IntPtr rect, IntPtr region, uint flags);
+
+    [DllImport("user32.dll")]
     public static extern bool IsIconic(IntPtr hwnd);
 
     [DllImport("user32.dll")]
