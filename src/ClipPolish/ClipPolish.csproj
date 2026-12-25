@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>clip-polish</AssemblyName>
+    <RootNamespace>ClipPolish</RootNamespace>
+    <AssemblyTitle>clip polish</AssemblyTitle>
+    <UseWPF>true</UseWPF>
+    <!-- WinForms はタスクトレイのアイコン (NotifyIcon) だけに使う -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/clip-polish.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>ja</SatelliteResourceLanguages>
+    <!-- 拡大率の設定はマニフェストで行う (WPF の作法) -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+  </PropertyGroup>
+  <!-- 置くだけで動く1つの exe にする設定。dotnet publish のときだけ効く -->
+  <PropertyGroup>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <ProjectReference Include="../ClipPolish.Core/ClipPolish.Core.csproj" />
+    <Resource Include="Assets/clip-polish.ico" />
+  </ItemGroup>
+</Project>

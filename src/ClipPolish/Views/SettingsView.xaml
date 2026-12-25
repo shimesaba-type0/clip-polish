@@ -1,0 +1,103 @@
+<UserControl x:Class="ClipPolish.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:ClipPolish"
+             xmlns:v="clr-namespace:ClipPolish.Views"
+             Focusable="True" FocusVisualStyle="{x:Null}">
+  <UserControl.Resources>
+    <Style x:Key="Head" TargetType="TextBlock">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,18,0,8" />
+    </Style>
+    <Style x:Key="Note" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Sub}" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Margin" Value="0,2,0,0" />
+    </Style>
+  </UserControl.Resources>
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition />
+    </Grid.RowDefinitions>
+    <DockPanel Margin="10,8">
+      <Button x:Name="BackButton" Style="{StaticResource IconButton}" ToolTip="一覧へ戻る (Esc)" AutomationProperties.Name="一覧へ戻る">
+        <l:Icon Kind="Back" />
+      </Button>
+      <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold" Text="設定" />
+    </DockPanel>
+    <ScrollViewer Grid.Row="1" Margin="0,0,5,0" Focusable="False" Padding="22,0,13,22" VerticalScrollBarVisibility="Auto">
+      <StackPanel>
+        <TextBlock Margin="0,4,0,8" Style="{StaticResource Head}" Text="履歴を残す長さ" />
+        <WrapPanel x:Name="KeepChoices" />
+        <CheckBox x:Name="LockCheck" Content="画面をロックしたときも消す" />
+        <CheckBox x:Name="SleepCheck" Content="スリープや休止のときも消す" />
+        <TextBlock Style="{StaticResource Note}" Text="履歴はメモリの中だけにあり、ディスクには書きません。長く残したいものはピン留めします。ピンだけは暗号化して保存します。" />
+        <Button x:Name="ClearButton" Margin="0,10,0,0" HorizontalAlignment="Left" Content="ピン以外をすべて消す" Style="{StaticResource AltButton}" />
+
+        <TextBlock Style="{StaticResource Head}" Text="キー" />
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="44" />
+            <RowDefinition Height="44" />
+            <RowDefinition Height="44" />
+          </Grid.RowDefinitions>
+          <TextBlock Margin="0,0,16,0" VerticalAlignment="Center" Text="パネルを開く" />
+          <TextBlock Grid.Row="1" Margin="0,0,16,0" VerticalAlignment="Center" Text="画面を撮る" />
+          <StackPanel Grid.Row="2" Margin="0,0,16,0" VerticalAlignment="Center" Orientation="Horizontal">
+            <TextBox x:Name="DelayBox" Width="42" MaxLength="2" TextAlignment="Center" InputMethod.IsInputMethodEnabled="False" Style="{StaticResource Input}"
+                     ToolTip="1〜30秒" AutomationProperties.Name="撮るまで待つ秒数" />
+            <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" Text="秒待って撮る" />
+          </StackPanel>
+          <v:HotkeyBox x:Name="OpenKeyBox" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource Input}" AutomationProperties.Name="パネルを開くキー" />
+          <v:HotkeyBox x:Name="CaptureKeyBox" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource Input}" AutomationProperties.Name="画面を撮るキー" />
+          <v:HotkeyBox x:Name="DelayedKeyBox" Grid.Row="2" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource Input}" AutomationProperties.Name="少し待ってから撮るキー" />
+        </Grid>
+        <TextBlock Style="{StaticResource Note}" Text="キーの欄を選んで、使いたいキーを押すと変わります。待つ秒数は1〜30で書けます。" />
+
+        <TextBlock x:Name="CaptureHead" Style="{StaticResource Head}" Text="撮影に使うアプリ" />
+        <WrapPanel x:Name="CaptureChoices" />
+        <DockPanel x:Name="FlameshotPart" Margin="0,2,0,0">
+          <Button x:Name="FlameshotButton" DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Top" Content="選ぶ" Style="{StaticResource AltButton}" AutomationProperties.Name="flameshot.exe を選ぶ" />
+          <TextBlock x:Name="FlameshotNote" VerticalAlignment="Center" Style="{StaticResource Note}" />
+        </DockPanel>
+        <StackPanel x:Name="OtherPart" Margin="0,2,0,0">
+          <DockPanel>
+            <Button x:Name="OtherButton" DockPanel.Dock="Right" Margin="8,0,0,0" Content="選ぶ" Style="{StaticResource AltButton}" AutomationProperties.Name="撮影に使う exe を選ぶ" />
+            <TextBox x:Name="OtherPathBox" Style="{StaticResource Input}" AutomationProperties.Name="撮影に使う exe の場所" />
+          </DockPanel>
+          <TextBlock x:Name="OtherNote" Margin="0,4,0,0" Style="{StaticResource Note}" />
+          <DockPanel Margin="0,8,0,4">
+            <TextBlock Margin="0,0,12,0" VerticalAlignment="Center" Text="引数" />
+            <TextBox x:Name="OtherArgumentsBox" Style="{StaticResource Input}" AutomationProperties.Name="撮影に使う exe の引数" />
+          </DockPanel>
+          <TextBlock Style="{StaticResource Note}" Text="引数は、なければ空のままにします。撮った画像をクリップボードに入れるアプリなら、履歴に載ります。" />
+        </StackPanel>
+
+        <TextBlock Style="{StaticResource Head}" Text="パネルを出す場所" />
+        <WrapPanel x:Name="PlaceChoices" />
+        <TextBlock Style="{StaticResource Note}" Text="入力位置がわからないアプリでは、マウスのそばに出します。" />
+
+        <TextBlock Style="{StaticResource Head}" Text="明るさ" />
+        <WrapPanel x:Name="LookChoices" />
+
+        <TextBlock Style="{StaticResource Head}" Text="ガラスの濃さ" />
+        <Slider x:Name="GlassSlider" IsMoveToPointEnabled="True" LargeChange="10" SmallChange="1" AutomationProperties.Name="ガラスの濃さ" />
+        <TextBlock x:Name="GlassNote" Style="{StaticResource Note}" />
+
+        <TextBlock Style="{StaticResource Head}" Text="履歴に残さないアプリ" />
+        <TextBox x:Name="ExcludedBox" Height="120" AcceptsReturn="True" Style="{StaticResource Input}" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="履歴に残さないアプリ" />
+        <TextBlock Style="{StaticResource Note}" Text="実行ファイルの名前を1行に1つ書きます。「残さないで」という印の付いたコピーは、ここに名前がなくても残しません。" />
+
+        <TextBlock Style="{StaticResource Head}" Text="起動" />
+        <CheckBox x:Name="AutostartCheck" Content="Windows にサインインしたら自動で始める" />
+        <TextBlock x:Name="VersionText" Margin="0,18,0,0" Style="{StaticResource Note}" />
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

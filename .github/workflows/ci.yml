@@ -1,0 +1,85 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 部品のテストと、全体のコンパイル。Windows の時間を使う前に、ここで間違いを見つける
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet test tests/ClipPolish.Core.Tests -c Release
+      - run: dotnet build ClipPolish.slnx -c Release
+        if: ${{ !cancelled() }}
+
+  # 本物の Windows の画面で exe を操作して確かめ、試せる zip を作る
+  windows:
+    needs: core
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: 版を決める
+        id: ver
+        shell: pwsh
+        run: |
+          # Directory.Build.props の3桁 + 実行番号。例: 0.1.0.12
+          $base = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if ($base -notmatch '^\d+\.\d+\.\d+$') { Write-Error "Directory.Build.props の Version は 0.1.0 のような3桁にしてください: $base"; exit 1 }
+          $ver = "$base.${{ github.run_number }}"
+          "このビルドの版: $ver"
+          "version=$ver" >> $env:GITHUB_OUTPUT
+      - name: exe を作る
+        run: dotnet publish src/ClipPolish -c Release -p:Version=${{ steps.ver.outputs.version }} -o artifacts/app
+      - name: exe の版を確かめる
+        shell: pwsh
+        run: |
+          $v = (Get-Item artifacts/app/clip-polish.exe).VersionInfo
+          "FileVersion $($v.FileVersion) / ProductVersion $($v.ProductVersion)"
+          if ($v.FileVersion -ne '${{ steps.ver.outputs.version }}' -or $v.ProductVersion -ne '${{ steps.ver.outputs.version }}') { Write-Error 'exe の版が合いません'; exit 1 }
+      - name: 画面を広くする
+        continue-on-error: true
+        shell: powershell
+        run: Set-DisplayResolution -Width 1600 -Height 900 -Force
+      - name: 画面を操作して確かめる
+        run: dotnet run --project tests/ClipPolish.E2E -c Release -- artifacts/app/clip-polish.exe artifacts/screens
+      - name: スクショを残す
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screens
+          path: artifacts/screens
+          retention-days: 7
+      - name: ハッシュを付ける
+        shell: pwsh
+        run: |
+          Copy-Item LICENSE, README.md artifacts/app
+          $h = (Get-FileHash artifacts/app/clip-polish.exe -Algorithm SHA256).Hash.ToLower()
+          "$h  clip-polish.exe" | Set-Content artifacts/app/SHA256SUMS.txt
+          Get-ChildItem artifacts/app | Select-Object Name, Length | Format-Table
+          Get-Content artifacts/app/SHA256SUMS.txt
+      - name: 試せる版を残す
+        uses: actions/upload-artifact@v7
+        with:
+          # ダウンロードすると clip-polish-<版>-win-x64.zip になる
+          name: clip-polish-${{ steps.ver.outputs.version }}-win-x64
+          path: artifacts/app
+          retention-days: 30
