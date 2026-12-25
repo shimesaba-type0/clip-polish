@@ -10,7 +10,8 @@
       <RowDefinition />
     </Grid.RowDefinitions>
 
-    <DockPanel Margin="18,12,10,6" LastChildFill="True">
+    <!-- 検索欄の上は、つかんで動かすために広めに空けておく -->
+    <DockPanel Margin="18,24,10,6" LastChildFill="True">
       <l:Icon Kind="Search" DockPanel.Dock="Left" />
       <Button x:Name="CloseButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Focusable="False" ToolTip="閉じる (Esc)" AutomationProperties.Name="閉じる">
         <l:Icon Kind="Close" />
@@ -21,7 +22,7 @@
       <ToggleButton x:Name="StayPin" DockPanel.Dock="Right" Style="{StaticResource StayPin}" Focusable="False" AutomationProperties.Name="ウィンドウを開いたままにする" />
       <Grid Margin="6,0,0,0">
         <TextBlock x:Name="Placeholder" Margin="4,0,0,0" VerticalAlignment="Center" FontSize="17" Foreground="{DynamicResource Sub}" Text="履歴を探す" IsHitTestVisible="False" />
-        <TextBox x:Name="SearchBox" Height="40" VerticalContentAlignment="Center" Style="{StaticResource Input}" Background="Transparent" BorderThickness="0"
+        <TextBox x:Name="SearchBox" Height="30" VerticalAlignment="Center" VerticalContentAlignment="Center" Style="{StaticResource Input}" Background="Transparent" BorderThickness="0"
                  Padding="2,0" FontSize="17" AutomationProperties.Name="履歴を探す" />
       </Grid>
     </DockPanel>

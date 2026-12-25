@@ -539,16 +539,17 @@ internal static class Program
             }
         }
 
-        Moves("虫めがね", 28, 32);
-        Moves("空の検索欄", 200, 32);
-        Moves("種類の右の空き", 390, 72);
+        Moves("検索欄の上", 200, 24);
+        Moves("虫めがね", 28, 44);
+        Moves("空の検索欄", 200, 44);
+        Moves("種類の右の空き", 390, 84);
         Moves("一覧の下の空き", 200, 570);
         Shot("24-moved");
         var row = Find("move-me", ControlType.ListItem)!.Current.BoundingRectangle;
         var here = At();
         Moves("行", (int)row.X - here.X + 200, (int)(row.Y + row.Height / 2) - here.Y, yes: false);
 
-        Click(here.X + 200, here.Y + 32);
+        Click(here.X + 200, here.Y + 44);
         Check("空の検索欄を押すだけでは動かない", At() == here, $"{here} → {At()}");
         foreach (var c in "MOVE")
         {
@@ -557,7 +558,8 @@ internal static class Program
 
         Check("動かして押した後も、検索欄に打てる", Wait(() => Find("履歴を探す", ControlType.Edit) is { } box
             && ((ValuePattern)box.GetCurrentPattern(ValuePattern.Pattern)).Current.Value.Equals("move", StringComparison.OrdinalIgnoreCase)));
-        Moves("文字の入った検索欄", 60, 32, yes: false);
+        Moves("文字の入った検索欄", 60, 44, yes: false);
+        Moves("文字の入った検索欄の上", 200, 24);
         Press(Esc);
         Press(Esc);
         if (Visible())
