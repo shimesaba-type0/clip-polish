@@ -37,6 +37,9 @@ public partial class PanelWindow : Window
 
     /// <summary>変数を埋める画面を、磨く画面から開いた。戻るときはそちらへ戻る。</summary>
     private bool _fillFromWords;
+
+    /// <summary>変数を埋めずに貼るときに、書式も落とす。</summary>
+    private bool _fillPlain;
     private IPasteTarget? _target;
     private (int X, int Y) _mouse;
     private RectI? _caret;
@@ -259,6 +262,11 @@ public partial class PanelWindow : Window
 
     internal void BackToPick()
     {
+        if (_mode == Mode.Words && Words.Rescue())
+        {
+            Toast("元の項目が履歴から消えていたので、直した文字を新しく残しました");
+        }
+
         Switch(Mode.Pick);
         Pick.Refresh();
         Pick.FocusSearch();
@@ -296,7 +304,7 @@ public partial class PanelWindow : Window
     {
         if (item.IsTemplate)
         {
-            FillAndPaste(item, item.Text);
+            FillAndPaste(item, item.Text, plain);
         }
         else
         {
@@ -304,15 +312,16 @@ public partial class PanelWindow : Window
         }
     }
 
-    private void FillAndPaste(ClipItem item, string text)
+    private void FillAndPaste(ClipItem item, string text, bool plain)
     {
+        HideToast();
         if (Snippet.Fields(text).Count == 0)
         {
             PasteFilled(Snippet.Fill(text, new Dictionary<string, string>(), DateTime.Now));
             return;
         }
 
-        _fillFromWords = _mode == Mode.Words;
+        (_fillFromWords, _fillPlain) = (_mode == Mode.Words, plain);
         Switch(Mode.Fill);
         Fill.Load(item, text);
     }
@@ -327,6 +336,19 @@ public partial class PanelWindow : Window
         else
         {
             BackToPick();
+        }
+    }
+
+    /// <summary>変数の印も、書いてあるとおりに貼る。一覧から来たなら、書式も元のまま。</summary>
+    internal void PasteUnfilled(ClipItem item, string text)
+    {
+        if (_fillFromWords)
+        {
+            PasteRaw(item, text);
+        }
+        else
+        {
+            Paste(item, _fillPlain);
         }
     }
 
@@ -419,9 +441,9 @@ public partial class PanelWindow : Window
     internal void PasteText(ClipItem item, string text)
     {
         // コピーした文に元からあった {{ }} では聞かない。定型文か、磨いている間に変数を書き足したときだけ聞く
-        if (Snippet.HasVariables(text) && (item.Pinned || Snippet.CountOf(text) > Snippet.CountOf(item.Text)))
+        if (Snippet.HasVariables(text) && (item.Pinned || Snippet.Adds(text, item.Text)))
         {
-            FillAndPaste(item, text);
+            FillAndPaste(item, text, plain: true);
         }
         else
         {
@@ -429,8 +451,7 @@ public partial class PanelWindow : Window
         }
     }
 
-    /// <summary>変数があっても、書いてあるとおりに貼る。</summary>
-    internal void PasteRaw(ClipItem item, string text)
+    private void PasteRaw(ClipItem item, string text)
     {
         if (text != item.Text)
         {
@@ -470,11 +491,13 @@ public partial class PanelWindow : Window
         }
 
         Words.Follow(snippet);
+        Fill.Forget(snippet.Id);
         Toast("定型文を上書きしました", () =>
         {
             if (History.Replace(item))
             {
                 Words.Follow(item);
+                Fill.Forget(item.Id);
             }
         });
     }
@@ -608,7 +631,7 @@ public partial class PanelWindow : Window
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
 
         // 押しっぱなしで次々に消えたり、切り抜いた勢いで貼ってしまったりしないようにする
-        if (_pasting || (e.IsRepeat && _mode != Mode.Words
+        if (_pasting || (e.IsRepeat && key == Key.Tab && _mode == Mode.Words) || (e.IsRepeat && _mode != Mode.Words
             && (key == Key.Enter || (key == Key.Delete && _mode != Mode.Fill) || (key == Key.K && Keyboard.Modifiers == ModifierKeys.Alt))))
         {
             e.Handled = true;
@@ -815,7 +838,7 @@ public partial class PanelWindow : Window
                 Words.FocusEditor();
                 break;
             case Mode.Fill:
-                Fill.FocusFirst();
+                Fill.FocusAgain();
                 break;
         }
     }

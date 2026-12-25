@@ -34,11 +34,30 @@ public class SnippetTests
     public void 変数かどうか(string text, bool expected)
     {
         Assert.Equal(expected, Snippet.HasVariables(text));
-        Assert.Equal(expected ? 1 : 0, Snippet.CountOf(text));
         if (!expected)
         {
             Assert.Equal(text, Snippet.Fill(text, new Dictionary<string, string>(), Now));
         }
+    }
+
+    [Theory]
+    [InlineData("{{a}} {{宛名}}", "{{a}}", true)]
+    [InlineData("{{宛名}}", "{{a}}", true)]
+    [InlineData("{{a}} {{a}}", "{{a}}", true)]
+    [InlineData("- {{a}}", "{{a}} {{b}}", false)]
+    [InlineData("{{ }}", "", false)]
+    public void 書き足した変数に気づく(string text, string original, bool expected) => Assert.Equal(expected, Snippet.Adds(text, original));
+
+    [Theory]
+    [InlineData("を {{ 場所:本社 }} で", 5, 2, 5, 2)]
+    [InlineData("を {{ 場所:本社 }} で", 9, 0, 5, 2)]
+    [InlineData("を {{ 場所:本社 }} で", 0, 2, -1, 0)]
+    [InlineData("を {{ 場所:本社 }} で", 2, 0, -1, 0)]
+    [InlineData("{{}}", 2, 0, -1, 0)]
+    public void すでにある変数の名前を見つける(string text, int start, int length, int from, int size)
+    {
+        (int, int)? expected = from < 0 ? null : (from, size);
+        Assert.Equal(expected, Snippet.NameAt(text, start, length));
     }
 
     [Fact]

@@ -20,7 +20,28 @@ public static partial class Snippet
 
     public static bool HasVariables(string text) => text.Contains("{{", StringComparison.Ordinal) && Variable().Matches(text).Any(m => Parse(m) is not null);
 
-    public static int CountOf(string text) => Variable().Matches(text).Count(m => Parse(m) is not null);
+    /// <summary>元の文にはなかった変数があるか。</summary>
+    public static bool Adds(string text, string original)
+    {
+        var known = Written(original).CountBy(v => v).ToDictionary();
+        return Written(text).CountBy(v => v).Any(v => v.Value > known.GetValueOrDefault(v.Key));
+
+        static IEnumerable<string> Written(string text) => Variable().Matches(text).Where(m => Parse(m) is not null).Select(m => m.Value);
+    }
+
+    /// <summary>範囲にかかっている変数の、名前の場所。変数の外なら null。</summary>
+    public static (int Start, int Length)? NameAt(string text, int start, int length)
+    {
+        foreach (Match m in Variable().Matches(text))
+        {
+            if (Parse(m) is { } f && start < m.Index + m.Length && start + length > m.Index)
+            {
+                return (text.IndexOf(f.Name, m.Index + 2, StringComparison.Ordinal), f.Name.Length);
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>聞く欄を、出てくる順に1つずつ。同じ名前がいくつあっても1回だけ聞く。</summary>
     public static IReadOnlyList<Field> Fields(string text)

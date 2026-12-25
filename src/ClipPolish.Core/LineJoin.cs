@@ -20,7 +20,7 @@ public static partial class LineJoin
     public static (string Text, int Count) Run(string text, bool all = false)
     {
         var lines = TextLines.Split(text);
-        var widest = all ? [] : WidestAround(lines);
+        var blocks = all ? [] : Blocks(lines);
         var b = new StringBuilder(text.Length);
         var count = 0;
         var fenced = false;
@@ -33,7 +33,7 @@ public static partial class LineJoin
             var piece = joined ? body.TrimStart() : body;
             var next = i + 1 < lines.Count ? lines[i + 1].Body : "";
             joined = !string.IsNullOrWhiteSpace(body) && !string.IsNullOrWhiteSpace(next)
-                && (all || (!fenced && !fence && Wrapped(body, next, widest[i])));
+                && (all || (!fenced && !fence && Wrapped(body, next, blocks[i])));
             if (!joined)
             {
                 b.Append(piece).Append(lines[i].End);
@@ -48,7 +48,12 @@ public static partial class LineJoin
         return (b.ToString(), count);
     }
 
-    private static bool Wrapped(string line, string next, int widest)
+    /// <summary>空の行で区切ったひと続き。</summary>
+    /// <param name="Widest">いちばん長い行の幅。</param>
+    /// <param name="Prose">最後が文の終わりの印で終わっている。</param>
+    private readonly record struct Block(int Widest, bool Prose);
+
+    private static bool Wrapped(string line, string next, Block block)
     {
         // 表やコードの字下げを崩さない
         if (Columns().IsMatch(line.Trim()) || Columns().IsMatch(next.Trim()))
@@ -74,15 +79,23 @@ public static partial class LineJoin
             return false;
         }
 
+        // 英数字どうしは、コマンドや機器の設定の並びと見分けにくい。文として終わっていて、
+        // 次の行の最初の単語が入りきらなかったときだけつなぐ
+        if (Glue(line.TrimEnd()[^1], next.TrimStart()[0]) == " "
+            && !(block.Prose && Width(line.TrimEnd()) + 1 + next.TrimStart().Split(' ')[0].Length > block.Widest))
+        {
+            return false;
+        }
+
         // 読点で終わっていれば、短くても文の途中
         var width = Width(line.TrimEnd());
-        return line.TrimEnd()[^1] is '、' or '，' || (width >= MinWidth && width >= widest * Reach);
+        return line.TrimEnd()[^1] is '、' or '，' || (width >= MinWidth && width >= block.Widest * Reach);
     }
 
-    /// <summary>空の行で区切ったひと続きの中で、いちばん長い行の幅を、行ごとに持つ。</summary>
-    private static int[] WidestAround(List<TextLines.Line> lines)
+    /// <summary>それぞれの行がどのひと続きに入っているかを、行ごとに持つ。</summary>
+    private static Block[] Blocks(List<TextLines.Line> lines)
     {
-        var widest = new int[lines.Count];
+        var blocks = new Block[lines.Count];
         for (var start = 0; start < lines.Count;)
         {
             var end = start;
@@ -93,11 +106,12 @@ public static partial class LineJoin
                 end++;
             }
 
-            Array.Fill(widest, max, start, end - start);
+            var prose = end > start && lines[end - 1].Body.TrimEnd()[^1] is '.' or '!' or '?' or '。' or '！' or '？';
+            Array.Fill(blocks, new Block(max, prose), start, end - start);
             start = end + 1;
         }
 
-        return widest;
+        return blocks;
     }
 
     /// <summary>英語の単語どうしの間にだけ、空白を入れる。</summary>

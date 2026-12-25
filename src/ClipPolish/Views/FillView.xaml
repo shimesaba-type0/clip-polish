@@ -35,7 +35,7 @@
         </StackPanel>
       </Button>
       <Button x:Name="RawButton" DockPanel.Dock="Right" Margin="0,0,8,0" Content="埋めずに貼る" Style="{StaticResource AltButton}" ToolTip="{}{{ }} の印も、書いてあるとおりに貼ります" />
-      <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource Sub}" Text="Enter で次の欄へ" TextWrapping="Wrap" />
+      <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource Sub}" x:Name="Hint" TextWrapping="Wrap" />
     </DockPanel>
   </Grid>
 </UserControl>

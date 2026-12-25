@@ -39,7 +39,7 @@ public partial class TextView : UserControl
         {
             var b = new Button { Content = name, Focusable = false, Style = (Style)FindResource("SmallButton") };
             System.Windows.Automation.AutomationProperties.SetName(b, $"ひな形 {name.Trim()}");
-            b.Click += (_, _) => UseSample(prefix, suffix);
+            b.Click += (_, _) => Settled(() => UseSample(prefix, suffix));
             Samples.Children.Add(b);
         }
 
@@ -47,10 +47,11 @@ public partial class TextView : UserControl
         PasteButton.Click += (_, _) => Paste();
         UndoButton.Click += (_, _) => Editor.Undo();
         RedoButton.Click += (_, _) => Editor.Redo();
-        JoinButton.Click += (_, _) => JoinLines();
-        VariableButton.Click += (_, _) => MakeVariable();
-        KeepButton.Click += (_, _) => Keep();
-        DownButton.Click += (_, _) => CountDown();
+        JoinButton.Click += (_, _) => Settled(JoinLines);
+        VariableButton.Click += (_, _) => Settled(MakeVariable);
+        KeepButton.Click += (_, _) => Settled(Keep);
+        DownButton.Checked += (_, _) => CountDown(true);
+        DownButton.Unchecked += (_, _) => CountDown(false);
         Editor.TextChanged += (_, _) =>
         {
             if (_item is null || _busy)
@@ -150,6 +151,19 @@ public partial class TextView : UserControl
 
     internal void FocusEditor() => Editor.Focus();
 
+    /// <summary>磨いている間に元の項目が履歴から消えていたら、直した文字を新しい1件として残す。</summary>
+    /// <returns>残したものがあれば true。</returns>
+    internal bool Rescue()
+    {
+        if (_item is not { } item || Editor.Text == item.Text || string.IsNullOrWhiteSpace(Editor.Text) || _panel.History.Items.Any(i => i.Id == item.Id))
+        {
+            return false;
+        }
+
+        _panel.History.Add(ClipItem.FromText(Editor.Text, "clip polish", DateTimeOffset.Now));
+        return true;
+    }
+
     /// <summary>磨いているものが差し替わった。書きかけの文字はそのままにする。</summary>
     internal void Follow(ClipItem item)
     {
@@ -178,6 +192,18 @@ public partial class TextView : UserControl
         }
     }
 
+    /// <summary>ボタンはフォーカスを取らないので、日本語の変換の途中なら、先に確定させてから動かす。</summary>
+    private void Settled(Action act)
+    {
+        if (Keyboard.FocusedElement is TextBox box)
+        {
+            BackButton.Focus();
+            box.Focus();
+        }
+
+        act();
+    }
+
     // ---- 行頭・行末 ----
     private static void FocusBox(TextBox box)
     {
@@ -204,16 +230,13 @@ public partial class TextView : UserControl
     }
 
     /// <summary>最後の行が1になるように数えて下がる。もう一度押すと、1から数えて上がる。</summary>
-    private void CountDown()
+    private void CountDown(bool on)
     {
-        if (_lines is { } work)
+        if (!_busy && _lines is { } work)
         {
-            var down = NumberIn(StepBox) < 0;
-            SetMarks(PrefixBox.Text, SuffixBox.Text, down ? "1" : work.Count.ToString(CultureInfo.InvariantCulture), down ? "1" : "-1");
+            SetMarks(PrefixBox.Text, SuffixBox.Text, on ? work.Count.ToString(CultureInfo.InvariantCulture) : "1", on ? "-1" : "1");
             RunLines();
         }
-
-        ShowLines();
     }
 
     private void RunLines()
@@ -340,9 +363,17 @@ public partial class TextView : UserControl
         }
 
         var (at, chosen) = (Editor.SelectionStart, Editor.SelectedText);
+        if (Snippet.NameAt(Editor.Text, at, chosen.Length) is { } known)
+        {
+            Editor.Focus();
+            Editor.Select(known.Start, known.Length);
+            _panel.Toast("ここはもう変数です。名前を打ち直せます");
+            return;
+        }
+
         if (!Snippet.CanBeDefault(chosen))
         {
-            _panel.Toast("1行の中の文字を選んでください");
+            _panel.Toast("変数にできるのは、1行の中の300文字までで、{ } を含まない所です");
             return;
         }
 
@@ -403,7 +434,7 @@ public partial class TextView : UserControl
     private void ShowLines()
     {
         NumberPart.Visibility = LineMarks.HasNumber(PrefixBox.Text) || LineMarks.HasNumber(SuffixBox.Text) ? Visibility.Visible : Visibility.Collapsed;
-        DownButton.IsChecked = NumberIn(StepBox) < 0;
+        Quietly(() => DownButton.IsChecked = NumberIn(StepBox) < 0);
         LineNote.Text = _lines is { } work
             ? $"{(work.Whole ? "" : "選んだ")}{work.Count}行に足しています"
             : "%n は番号、%3n は 001 のような番号になります。行を選んでおくと、その行だけに足します";

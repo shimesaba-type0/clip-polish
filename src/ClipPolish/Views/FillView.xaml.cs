@@ -21,6 +21,9 @@ public partial class FillView : UserControl
     private ClipItem? _item;
     private string _text = "";
 
+    /// <summary>最後に打っていた欄。</summary>
+    private TextBox? _current;
+
     public FillView()
     {
         InitializeComponent();
@@ -30,7 +33,7 @@ public partial class FillView : UserControl
         {
             if (_item is not null)
             {
-                _panel.PasteRaw(_item, _text);
+                _panel.PasteUnfilled(_item, _text);
             }
         };
     }
@@ -56,6 +59,7 @@ public partial class FillView : UserControl
             };
             AutomationProperties.SetName(box, name);
             box.TextChanged += (_, _) => ShowPreview();
+            box.GotKeyboardFocus += (_, _) => _current = box;
             Grid.SetRow(label, _boxes.Count);
             Grid.SetRow(box, _boxes.Count);
             Grid.SetColumn(box, 1);
@@ -71,7 +75,7 @@ public partial class FillView : UserControl
     /// <summary>画面を離れる。</summary>
     internal void Release()
     {
-        (_item, _text) = (null, "");
+        (_item, _text, _current) = (null, "", null);
         _boxes.Clear();
         Slots.Children.Clear();
         Slots.RowDefinitions.Clear();
@@ -86,8 +90,14 @@ public partial class FillView : UserControl
         }
     }
 
+    /// <summary>定型文が書き換わったので、前に入れた値を忘れる。初めの値が変わっていることがある。</summary>
+    internal void Forget(Guid id) => _last.Remove(id);
+
+    /// <summary>ほかの窓から戻ってきた。打ちかけの文字を選び直さずに、続きから打てるようにする。</summary>
+    internal void FocusAgain() => _current?.Focus();
+
     /// <summary>空の欄があればそこへ、なければ最初の欄へ。</summary>
-    internal void FocusFirst()
+    private void FocusFirst()
     {
         if (_boxes.Count > 0)
         {
@@ -149,6 +159,7 @@ public partial class FillView : UserControl
     private void ShowPreview()
     {
         var values = Values();
+        Hint.Text = values.Values.Any(v => v.Length == 0) ? "Enter で次の空いた欄へ" : "Enter で貼る";
         Preview.Inlines.Clear();
         var left = PreviewLength;
         foreach (var piece in Snippet.Pieces(_text, DateTime.Now))

@@ -83,6 +83,7 @@ internal static class Program
             LineTools();
             JoinTool();
             Snippets();
+            SmallEditor();
             SettingsScreen();
             PinsSurvive();
             SecondLaunch();
@@ -512,7 +513,8 @@ internal static class Program
         Press(Right);
         Up_(Shift);
         Chord(Alt, 'V');
-        Edited("選んだ文字が、変数の初めの値になる", "{{変数1:本社}}の点検は 10時 から");
+        Chord(Alt, 'V');
+        Edited("選んだ文字が、変数の初めの値になる。2回押しても重ならない", "{{変数1:本社}}の点検は 10時 から");
         Press('P');
         Press('L');
         Edited("続けて名前を打てる", "{{pl:本社}}の点検は 10時 から");
@@ -539,6 +541,15 @@ internal static class Program
         Chord(Alt, '1');
         Press(Enter);
         Check("前に入れた値を覚えている", Wait(() => Find("pl", ControlType.Edit) is not null) && Value("pl") == "hq");
+        Check("全部埋まっていれば、Enter で貼ると書いてある", Find("Enter で貼る", ControlType.Text) is not null, string.Join("|", Texts()));
+        Press(End);
+        Press('X');
+        On(() => _form.Activate());
+        Thread.Sleep(200);
+        Chord(Ctrl, Alt, 'V');
+        Thread.Sleep(400);
+        Press('Y');
+        Check("ほかの窓から戻っても、続きから打てる", Wait(() => Value("pl") == "hqxy"), Value("pl"));
         Press(Esc);
         Check("Esc で一覧に戻る", Wait(() => Rows().Count > 0) && Visible());
         Press(Esc);
@@ -585,15 +596,54 @@ internal static class Program
         Wait(() => !Visible());
     }
 
+    /// <summary>いちばん小さくしても使えること。磨いている間に元の項目が消えても、直した文字を失わないこと。</summary>
+    private static void SmallEditor()
+    {
+        var log = string.Join("\r\n", Enumerable.Range(0, 5000).Select(i => $"{i:0000} the quick brown fox jumps over the lazy dog"));
+        Copy(() => Clipboard.SetText(log));
+        Focus(_plain);
+        Open();
+        Press(Tab);
+        Thread.Sleep(800);
+        var clock = Stopwatch.StartNew();
+        Set("行頭に足す文字", "> ");
+        var first = clock.ElapsedMilliseconds;
+        Set("行頭に足す文字", ">> ");
+        Check($"5000行でも、足すのに待たされない ({first}、{clock.ElapsedMilliseconds - first} ミリ秒)", clock.ElapsedMilliseconds < 4000 && Value("貼る前の文字").StartsWith(">> 0000"));
+        Press(Esc);
+        Press(Esc);
+        Wait(() => !Visible());
+
+        Copy(() => Clipboard.SetText("one\r\ntwo"));
+        Open();
+        Press(Tab);
+        Thread.Sleep(300);
+        Set("行頭に足す文字", "%n ");
+        GetWindowRect(Panel(), out var r);
+        Drag(r.Right - 3, r.Bottom - 3, r.Left + 200, r.Top + 200);
+        Thread.Sleep(300);
+        Shot("12-small");
+        ToolsFit("いちばん小さくしたとき", 60);
+
+        // 同じ文字をコピーし直すと、磨いている元の項目は新しいものに入れ替わる
+        Copy(() => Clipboard.SetText("one\r\ntwo"));
+        Chord(Ctrl, Alt, 'V');
+        Thread.Sleep(400);
+        Press(Esc);
+        CheckRows("磨いている間に元が消えても、直した文字は残る", "1 one 2 two", "one two");
+        Press(Esc);
+        Wait(() => !Visible());
+    }
+
     /// <summary>磨く画面の道具が、どれもパネルからはみ出さないことを確かめる。</summary>
-    private static void ToolsFit(string name)
+    private static void ToolsFit(string name, int room = 200)
     {
         GetWindowRect(Panel(), out var r);
         var tools = new[] { "行頭に足す文字", "行末に足す文字", "ひな形 番号", "改行をつなぐ", "変数にする", "定型文に保存", "元に戻す", "やり直す" }
             .Select(n => Find(n, null)?.Current.BoundingRectangle ?? System.Windows.Rect.Empty).ToArray();
         Check($"{name}の道具がパネルに収まる", tools.All(b => !b.IsEmpty && b.Width > 20 && b.Left >= r.Left && b.Right <= r.Right && b.Bottom <= r.Bottom), string.Join(" / ", tools));
         var editor = Find("貼る前の文字", ControlType.Edit)!.Current.BoundingRectangle;
-        Check($"{name}に、文を書く広さが残っている", editor.Height > 200, editor.ToString());
+        Check($"{name}に、文を書く広さが残っている", editor.Height > room, editor.ToString());
     }
 
     private static void Edited(string name, string expected) =>
