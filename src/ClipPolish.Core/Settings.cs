@@ -18,6 +18,9 @@ public enum Look
     Dark,
 }
 
+/// <summary>ウィンドウの大きさ。拡大率 100% のときの画素で持つ。</summary>
+public sealed record PanelSize(int Width, int Height);
+
 public sealed class Settings
 {
     public const int GlassMin = 25;
@@ -46,6 +49,9 @@ public sealed class Settings
     public string DelayedCaptureKey { get; set; } = "Ctrl+Alt+Shift+P";
     public int CaptureDelaySeconds { get; set; } = 3;
 
+    /// <summary>手で変えた大きさを、一覧や切り抜きなどの画面ごとに持つ。変えていない画面は入らない。</summary>
+    public Dictionary<string, PanelSize> Sizes { get; set; } = [];
+
     /// <summary>履歴に残さないアプリ。実行ファイルの名前(.exe はあってもなくてもよい)。</summary>
     public List<string> ExcludedApps { get; set; } = [.. Exclusion.PasswordManagers];
 
@@ -71,5 +77,6 @@ public sealed class Settings
         if (!Hotkey.TryParse(CaptureKey, out _)) CaptureKey = d.CaptureKey;
         if (!Hotkey.TryParse(DelayedCaptureKey, out _)) DelayedCaptureKey = d.DelayedCaptureKey;
         ExcludedApps ??= d.ExcludedApps;
+        Sizes = (Sizes ?? []).Where(s => s.Value is { Width: >= 200 and <= 10000, Height: >= 200 and <= 10000 }).ToDictionary();
     }
 }

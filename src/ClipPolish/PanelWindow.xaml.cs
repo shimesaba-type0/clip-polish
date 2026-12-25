@@ -43,6 +43,9 @@ public partial class PanelWindow : Window
     /// <summary>貼っている途中。キーを受け付けない。</summary>
     private bool _pasting;
 
+    /// <summary>手で大きさを変え始める前の大きさ。</summary>
+    private PanelSize _sizeBefore = new(0, 0);
+
     /// <summary>ウィンドウを動かすつもりかもしれない押し始めの場所。</summary>
     private Point? _grab;
 
@@ -76,7 +79,7 @@ public partial class PanelWindow : Window
         // Alt+Tab の一覧に出さない (WS_EX_TOOLWINDOW)
         Native.SetWindowLongPtr(_handle, -20, Native.GetWindowLongPtr(_handle, -20) | 0x80);
         _glassWorks = Backdrop.Apply(_handle);
-        HwndSource.FromHwnd(_handle)!.AddHook(KeepGlass);
+        HwndSource.FromHwnd(_handle)!.AddHook(OnMessage);
         _pictureTimer.Tick += (_, _) => BackInPicture();
         ApplyLook();
         shell.History.Changed += OnHistoryChanged;
@@ -108,20 +111,32 @@ public partial class PanelWindow : Window
                 _target = target;
             }
 
+            if (_mode == Mode.Pick)
+            {
+                // ほかの窓に隠れていたり離れていたりするので、手元に呼び寄せる
+                Aim(target);
+            }
+
             BringUp();
             return;
         }
 
         _target = target;
-        _caret = target.Caret;
-        Native.GetCursorPos(out var p);
-        _mouse = (p.X, p.Y);
-        _home = null;
+        Aim(target);
         History.Expire(DateTimeOffset.Now, Settings.Keep);
         HideToast();
         Switch(Mode.Pick);
         Pick.Reset();
         BringUp();
+    }
+
+    /// <summary>次に置く場所を、いまのポインタか入力位置のそばに決める。</summary>
+    private void Aim(IPasteTarget target)
+    {
+        _caret = target.Caret;
+        Native.GetCursorPos(out var p);
+        _mouse = (p.X, p.Y);
+        _home = null;
     }
 
     /// <summary>パネルが前にあるときに、開くキーをもう一度押した。</summary>
@@ -163,6 +178,9 @@ public partial class PanelWindow : Window
         }
 
         _stay = on;
+
+        // 出したままの間は、ふつうの窓と同じように、ほかの窓の後ろへ回れるようにする
+        Topmost = !on;
         if (on)
         {
             Native.GetWindowRect(_handle, out var r);
@@ -522,16 +540,80 @@ public partial class PanelWindow : Window
         }
     }
 
-    /// <summary>ほかの窓に移っても、すりガラスが不透明に変わらないよう、前にいるときの見た目を保つ。</summary>
-    private IntPtr KeepGlass(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    private IntPtr OnMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg != Native.WM_NCACTIVATE)
+        switch (msg)
         {
-            return IntPtr.Zero;
+            case Native.WM_NCACTIVATE:
+                // ほかの窓に移っても、すりガラスが不透明に変わらないよう、前にいるときの見た目を保つ
+                handled = true;
+                return Native.DefWindowProc(hwnd, msg, 1, -1);
+            case Native.WM_NCHITTEST when EdgeAt((short)lParam, (short)((long)lParam >> 16)) is var edge and not 0:
+                handled = true;
+                return edge;
+            case Native.WM_ENTERSIZEMOVE:
+                _sizeBefore = SizeNow();
+                break;
+            case Native.WM_EXITSIZEMOVE:
+                RememberBounds();
+                break;
         }
 
-        handled = true;
-        return Native.DefWindowProc(hwnd, msg, 1, -1);
+        return IntPtr.Zero;
+    }
+
+    /// <summary>ウィンドウの端なら、大きさを変える向き(HTLEFT など)。端でなければ 0。</summary>
+    private int EdgeAt(int x, int y)
+    {
+        Native.GetWindowRect(_handle, out var r);
+        var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+
+        // 上の端は、つかんで動かす所を狭めないよう薄くする
+        double side = 6 * scale, top = 4 * scale, corner = 14 * scale;
+        bool onLeft = x < r.Left + side, onRight = x >= r.Right - side, onTop = y < r.Top + top, onBottom = y >= r.Bottom - side;
+        if (!onLeft && !onRight && !onTop && !onBottom)
+        {
+            return 0;
+        }
+
+        bool left = x < r.Left + corner, right = x >= r.Right - corner, up = y < r.Top + corner, down = y >= r.Bottom - corner;
+        return (left, right, up, down) switch
+        {
+            (true, _, true, _) => 13,
+            (_, true, true, _) => 14,
+            (true, _, _, true) => 16,
+            (_, true, _, true) => 17,
+            _ => onLeft ? 10 : onRight ? 11 : onTop ? 12 : 15,
+        };
+    }
+
+    private PanelSize SizeNow()
+    {
+        Native.GetWindowRect(_handle, out var r);
+        var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        return new PanelSize((int)Math.Round((r.Right - r.Left) / scale), (int)Math.Round((r.Bottom - r.Top) / scale));
+    }
+
+    /// <summary>手で動かしたり大きさを変えたりした結果を覚える。大きさは、次に開いたときも使う。</summary>
+    private void RememberBounds()
+    {
+        Native.GetWindowRect(_handle, out var r);
+        if (_mode == Mode.Pick)
+        {
+            _home = (r.Left, r.Top);
+        }
+        else
+        {
+            _moved[_mode] = (r.Left, r.Top);
+        }
+
+        // 拡大率の違う画面へ動かすと、丸めで1画素ほど変わることがある
+        var now = SizeNow();
+        if (Math.Abs(now.Width - _sizeBefore.Width) > 1 || Math.Abs(now.Height - _sizeBefore.Height) > 1)
+        {
+            Settings.Sizes[_mode.ToString()] = now;
+            Shell.SaveSettings();
+        }
     }
 
     private void Switch(Mode mode)
@@ -557,14 +639,9 @@ public partial class PanelWindow : Window
 
     private void BringUp()
     {
-        // 開いたままなら、置いてある場所から動かさない
-        if (!IsVisible || !_stay)
-        {
-            Place();
-            Show();
-            Place();
-        }
-
+        Place();
+        Show();
+        Place();
         Repaint();
         Activate();
         Native.SetForegroundWindow(_handle);
@@ -595,13 +672,19 @@ public partial class PanelWindow : Window
 
     private void Place()
     {
-        var (width, height) = _mode switch
+        var (width, height, minWidth, minHeight) = _mode switch
         {
-            Mode.Crop => (940, 720),
-            Mode.Words => (680, 600),
-            Mode.Options => (470, 600),
-            _ => (430, 600),
+            Mode.Crop => (940, 720, 620, 420),
+            Mode.Words => (680, 600, 440, 320),
+            Mode.Options => (470, 600, 420, 320),
+            _ => (430, 600, 360, 320),
         };
+        (MinWidth, MinHeight) = (minWidth, minHeight);
+        if (Settings.Sizes.TryGetValue(_mode.ToString(), out var size))
+        {
+            (width, height) = (Math.Max(size.Width, minWidth), Math.Max(size.Height, minHeight));
+        }
+
         Native.GetWindowRect(_handle, out var now);
         var (x, y) = _mode == Mode.Pick ? _home ?? _mouse
             : _moved.TryGetValue(_mode, out var m) ? m
@@ -671,15 +754,6 @@ public partial class PanelWindow : Window
         Mouse.Capture(null);
         e.Handled = true;
         DragMove();
-        Native.GetWindowRect(_handle, out var r);
-        if (_mode != Mode.Pick)
-        {
-            _moved[_mode] = (r.Left, r.Top);
-        }
-        else
-        {
-            _home = (r.Left, r.Top);
-        }
     }
 
     private void EndGrab()

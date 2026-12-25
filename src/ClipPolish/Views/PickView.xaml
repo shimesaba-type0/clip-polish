@@ -31,7 +31,8 @@
 
     <Border Grid.Row="2" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
       <Grid>
-        <ListBox x:Name="Rows" Padding="10,0,4,10" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Ink}" Focusable="False"
+        <!-- 右端は大きさを変えるのに使うので、スクロールバーを少し離す -->
+        <ListBox x:Name="Rows" Margin="0,0,5,0" Padding="10,0,0,10" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Ink}" Focusable="False"
                  AutomationProperties.Name="履歴" HorizontalContentAlignment="Stretch"
                  VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Standard">
           <ListBox.Template>

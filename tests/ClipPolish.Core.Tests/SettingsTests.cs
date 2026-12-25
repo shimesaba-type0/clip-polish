@@ -85,4 +85,17 @@ public class SettingsTests
             .Where(f => File.ReadAllText(f) is var t && (t.Contains("System.Net") || t.Contains("HttpClient") || t.Contains("ws2_32") || t.Contains("winhttp") || t.Contains("wininet")));
         Assert.Empty(bad);
     }
+
+    [Fact]
+    public void 手で変えた大きさが残り_おかしな大きさは捨てる()
+    {
+        var s = new Settings();
+        s.Sizes["Pick"] = new PanelSize(520, 700);
+        s.Sizes["Crop"] = new PanelSize(0, 700);
+        var again = Settings.Parse(s.ToJson());
+        Assert.Equal(new PanelSize(520, 700), again.Sizes["Pick"]);
+        Assert.False(again.Sizes.ContainsKey("Crop"));
+        Assert.Empty(Settings.Parse("""{ "Sizes": null }""").Sizes);
+        Assert.Empty(Settings.Parse("""{ "Sizes": { "Pick": null } }""").Sizes);
+    }
 }

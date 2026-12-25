@@ -27,7 +27,7 @@
       </Button>
       <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold" Text="設定" />
     </DockPanel>
-    <ScrollViewer Grid.Row="1" Focusable="False" Padding="22,0,18,22" VerticalScrollBarVisibility="Auto">
+    <ScrollViewer Grid.Row="1" Margin="0,0,5,0" Focusable="False" Padding="22,0,13,22" VerticalScrollBarVisibility="Auto">
       <StackPanel>
         <TextBlock Margin="0,4,0,8" Style="{StaticResource Head}" Text="履歴を残す長さ" />
         <WrapPanel x:Name="KeepChoices" />

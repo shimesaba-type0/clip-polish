@@ -8,7 +8,10 @@ internal static class Native
 {
     public const int WM_CLIPBOARDUPDATE = 0x031D;
     public const int WM_HOTKEY = 0x0312;
+    public const int WM_NCHITTEST = 0x0084;
     public const int WM_NCACTIVATE = 0x0086;
+    public const int WM_ENTERSIZEMOVE = 0x0231;
+    public const int WM_EXITSIZEMOVE = 0x0232;
     public const uint MOD_NOREPEAT = 0x4000;
     public static readonly IntPtr HWND_MESSAGE = new(-3);
 

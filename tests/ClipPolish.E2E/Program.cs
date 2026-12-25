@@ -77,6 +77,7 @@ internal static class Program
             SecondLaunch();
             LongUse();
             MoveWindow();
+            ResizeWindow();
             StayOpen();
         }
         catch (Exception e)
@@ -570,6 +571,49 @@ internal static class Program
         Check("動かした後も Esc で閉じる", Wait(() => !Visible()));
     }
 
+    /// <summary>端をドラッグして大きさを変える。</summary>
+    private static void ResizeWindow()
+    {
+        Focus(_plain);
+        SetCursorPos(200, 60);
+        Open();
+        (int X, int Y, int W, int H) Now()
+        {
+            GetWindowRect(Panel(), out var r);
+            return (r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+        }
+
+        bool Near(int a, int b) => Math.Abs(a - b) <= 6;
+        var a = Now();
+        Drag(a.X + a.W - 3, a.Y + a.H - 3, a.X + a.W + 87, a.Y + a.H + 47);
+        var b = Now();
+        Check("右下の角をドラッグすると大きくなる", Near(b.W, a.W + 90) && Near(b.H, a.H + 50) && (a.X, a.Y) == (b.X, b.Y), $"{a} → {b}");
+        Shot("25-resized");
+        Press(Esc);
+        Wait(() => !Visible());
+        SetCursorPos(300, 60);
+        Open();
+        var c = Now();
+        Check("開き直しても、変えた大きさのまま", (c.W, c.H) == (b.W, b.H), $"{b} → {c}");
+
+        Press(Tab);
+        Thread.Sleep(400);
+        Press(Esc);
+        Thread.Sleep(300);
+        Check("磨く画面から戻っても、変えた大きさのまま", (Now().W, Now().H) == (b.W, b.H), $"{Now()}");
+
+        c = Now();
+        Drag(c.X + c.W - 3, c.Y + 300, c.X + 60, c.Y + 300);
+        var d = Now();
+        Check("小さくしすぎない", d.W is >= 340 and <= 380 && d.H == c.H, $"{d}");
+
+        // 後のテストのために、元の大きさに戻す
+        Drag(d.X + d.W - 3, d.Y + d.H - 3, d.X + a.W - 3, d.Y + a.H - 3);
+        Check("元の大きさに戻せる", Near(Now().W, a.W) && Near(Now().H, a.H), $"{Now()}");
+        Press(Esc);
+        Check("大きさを変えた後も Esc で閉じる", Wait(() => !Visible()));
+    }
+
     /// <summary>開いたままのパネルから、2つのアプリへ続けて貼る。</summary>
     private static void StayOpen()
     {
@@ -593,9 +637,9 @@ internal static class Program
             Check("ピンが設定のすぐ左にある", Math.Abs(at.Right - gear.Left) < 3 && Math.Abs(at.Top - gear.Top) < 3, $"{at} / {gear}");
             bool Pinned() => ((TogglePattern)pin.GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState == ToggleState.On;
 
-            HintAfterOneSecond("ピン", at, "ウィンドウを開いたままにする (Alt+K)");
+            HintAfterOneSecond("ピン", StayName, at, "ウィンドウを開いたままにする (Alt+K)");
             Shot("20-hint");
-            HintAfterOneSecond("ピンから移った設定", gear, "設定 (Ctrl+,)");
+            HintAfterOneSecond("ピンから移った設定", "設定", gear, "設定 (Ctrl+,)");
             Click((int)(at.X + at.Width / 2), (int)(at.Y + at.Height / 2));
             Check("ピンを押すと、開いたままになる", Wait(Pinned));
             Chord(Alt, 'K');
@@ -605,20 +649,30 @@ internal static class Program
             SetCursorPos(500, 200);
             Thread.Sleep(300);
             Shot("21-stay");
-            HintAfterOneSecond("入れたピン", at, "開いたままをやめる (Alt+K)");
+            HintAfterOneSecond("入れたピン", StayName, at, "開いたままをやめる (Alt+K)");
             SetCursorPos(500, 200);
             Check("開いたまま: 開いてすぐ中身が描かれている", Drawn());
-            GetWindowRect(Panel(), out var before);
-
             Press(Enter);
             Check("開いたまま: 1つ目のアプリに貼れる", Wait(() => On(() => _plain.Text) == "stay-one"), On(() => _plain.Text));
             Check("開いたまま: 貼っても閉じない", Visible());
 
+            Check("開いたまま: 貼った先の窓の後ろに回る", Wait(() => !OnTop()));
+
+            // どちらのアプリとも重ならない所に呼ぶ
+            void Call(int x = 1040, int y = 260)
+            {
+                SetCursorPos(x, y);
+                Chord(Ctrl, Alt, 'V');
+                Wait(() => GetForegroundWindow() == Panel());
+                Thread.Sleep(100);
+            }
+
             Click(1150, 120);
             Check("開いたまま: ほかのアプリに移っても閉じない", GetForegroundWindow() == second && Visible());
-            Shot("22-stay-other-app");
-            Chord(Ctrl, Alt, 'V');
-            Check("開いたまま: 開くキーでパネルに移る", Wait(() => GetForegroundWindow() == Panel()));
+            Call();
+            GetWindowRect(Panel(), out var before);
+            Check("開いたまま: 開くキーで、隠れていたパネルがポインタのそばの手前に出る", GetForegroundWindow() == Panel() && OnTop() && before.Left - 1040 is > 0 and < 40, $"({before.Left}, {before.Top})");
+            Shot("22-called");
             Press(Enter);
             Check("開いたまま: 続けて2つ目のアプリに貼れる", Wait(() => SecondText() == "stay-one"), SecondText());
             Check("開いたまま: 貼った後は2つ目のアプリに戻る", Wait(() => GetForegroundWindow() == second));
@@ -632,13 +686,11 @@ internal static class Program
             Check("開いたまま: マウスで押しても、使っていたアプリに貼れる", Wait(() => SecondText() == "stay-onestay-two"), SecondText());
 
             Click(300, 32); // 1つ目のアプリの題名の帯
-            Chord(Ctrl, Alt, 'V');
-            Wait(() => GetForegroundWindow() == Panel());
+            Call();
             Press(Enter);
             Check("開いたまま: 1つ目に戻って貼れる", Wait(() => On(() => _plain.Text) == "stay-onestay-two"), On(() => _plain.Text));
 
-            Chord(Ctrl, Alt, 'V');
-            Wait(() => GetForegroundWindow() == Panel());
+            Call();
             Press(Tab);
             Thread.Sleep(300);
             Press('Z');
@@ -647,12 +699,11 @@ internal static class Program
                 Wait(() => On(() => _plain.Text).ToLowerInvariant() == "stay-onestay-twostay-twoz") && Wait(() => Rows() is [_, var top, ..] && top.ToLowerInvariant() == "stay-twoz"),
                 On(() => _plain.Text) + " / " + string.Join("|", Rows().Take(3)));
 
-            Chord(Ctrl, Alt, 'V');
-            Wait(() => GetForegroundWindow() == Panel());
+            Call();
             Press(Esc);
             Check("開いたまま: Esc で元のアプリに戻り、パネルは残る", Wait(() => GetForegroundWindow() == On(() => _form.Handle)) && Visible());
             GetWindowRect(Panel(), out var after);
-            Check("開いたまま: 場所が変わらない", (before.Left, before.Top, before.Right, before.Bottom) == (after.Left, after.Top, after.Right, after.Bottom), $"({before.Left}, {before.Top}) → ({after.Left}, {after.Top})");
+            Check("開いたまま: 貼っても Esc でも、場所と大きさが変わらない", (before.Left, before.Top, before.Right, before.Bottom) == (after.Left, after.Top, after.Right, after.Bottom), $"({before.Left}, {before.Top}) → ({after.Left}, {after.Top})");
 
             // 描いたものが消えても、パネルに移れば描き直される
             using (var g = Graphics.FromHwnd(Panel()))
@@ -661,14 +712,13 @@ internal static class Program
             }
 
             var erased = Wait(() => !Drawn());
-            Chord(Ctrl, Alt, 'V');
+            Call();
             Check("開いたまま: 中身が消えても描き直される", erased && Wait(Drawn), $"消せた: {erased}");
             Press(Esc);
             Wait(() => GetForegroundWindow() == On(() => _form.Handle));
 
             // 言葉で絞ったまま置いておいても、新しいコピーは隠れない
-            Chord(Ctrl, Alt, 'V');
-            Wait(() => GetForegroundWindow() == Panel());
+            Call();
             foreach (var c in "ONE")
             {
                 Press(c);
@@ -681,11 +731,21 @@ internal static class Program
             Check("開いたまま: 新しいコピーが並んでも、使っているアプリが前のまま", GetForegroundWindow() == On(() => _form.Handle));
             Check("開いたまま: 中身が描かれている", Drawn());
 
+            // 使っているアプリに重なる所へ呼んで、貼ると後ろへ回り、また呼べる
+            On(() => _plain.Clear());
+            Click(300, 32);
+            Call(420, 100);
+            GetWindowRect(Panel(), out var over);
+            Check("開いたまま: 使っているアプリの上にも呼べる", OnTop() && over.Left - 420 is > 0 and < 40, $"({over.Left}, {over.Top})");
+            Press(Enter);
+            Check("開いたまま: 呼んだときに使っていたアプリに貼れる", Wait(() => On(() => _plain.Text) == "stay-three"), On(() => _plain.Text));
+            Check("開いたまま: そのアプリの後ろに回る", Wait(() => !OnTop()) && Visible());
+
             void Toggle(string when)
             {
                 Click(300, 32);
-                Chord(Ctrl, Alt, 'V');
-                Check($"{when}: パネルに移れる", Wait(() => GetForegroundWindow() == Panel()));
+                Call();
+                Check($"{when}: パネルに移れる", GetForegroundWindow() == Panel());
                 Chord(Alt, 'K');
                 Thread.Sleep(200);
             }
@@ -711,7 +771,7 @@ internal static class Program
     }
 
     /// <summary>ボタンの上で止まり、ヒントがすぐには出ず、1秒ほどで出ることを確かめる。</summary>
-    private static void HintAfterOneSecond(string name, System.Windows.Rect at, string expected)
+    private static void HintAfterOneSecond(string name, string button, System.Windows.Rect at, string expected)
     {
         var (x, y) = ((int)(at.X + at.Width / 2), (int)(at.Y + at.Height / 2));
         SetCursorPos(x - 2, y);
@@ -719,45 +779,44 @@ internal static class Program
         SetCursorPos(x, y);
         var clock = Stopwatch.StartNew();
         Thread.Sleep(600);
-        var early = Hint();
-        var seen = "";
-        Wait(() => (seen = Hint()) == expected);
-        Check($"{name}のヒントは、すぐには出ず1秒ほどで出る ({clock.ElapsedMilliseconds} ミリ秒)", early != expected && seen == expected, $"0.6秒: {early} / その後: {seen}");
+        var early = HintShown();
+        var later = Wait(HintShown);
+        var text = Find(button, ControlType.Button)!.Current.HelpText;
+        Check($"{name}のヒントは、すぐには出ず1秒ほどで出る ({clock.ElapsedMilliseconds} ミリ秒)", !early && later && text == expected, $"0.6秒: {early} / その後: {later} / {text}");
     }
 
-    /// <summary>いま出ているヒントの文。出ていなければ空。</summary>
-    private static string Hint()
+    /// <summary>ヒントが出ているか。パネルとは別の、小さな窓として出る。</summary>
+    private static bool HintShown()
     {
-        try
+        var shown = false;
+        EnumWindows((hwnd, _) =>
         {
-            foreach (AutomationElement window in AutomationElement.RootElement.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, _app!.Id)))
-            {
-                if (window.Current.NativeWindowHandle != (int)Panel()
-                    && window.FindFirst(TreeScope.Subtree, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text)) is { } text)
-                {
-                    return text.Current.Name;
-                }
-            }
-        }
-        catch (ElementNotAvailableException)
-        {
-            // 見ている間に消えた
-        }
-
-        return "";
+            GetWindowThreadProcessId(hwnd, out var pid);
+            GetWindowRect(hwnd, out var r);
+            shown |= pid == _app!.Id && hwnd != Panel() && IsWindowVisible(hwnd) && r.Right - r.Left > 40 && r.Bottom - r.Top is > 10 and < 80;
+            return true;
+        }, IntPtr.Zero);
+        return shown;
     }
 
     /// <summary>別のプロセスとして動く、2つ目の貼り先。</summary>
     private static int RunTarget()
     {
         Application.EnableVisualStyles();
-        var form = new Form { Text = SecondTitle, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(1000, 20, 500, 300) };
+        var form = new Form { Text = SecondTitle, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(1000, 20, 500, 200) };
         form.Controls.Add(new TextBox { Name = "second", Multiline = true, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 12) });
         Application.Run(form);
         return 0;
     }
 
     // ---- 道具 ----
+    /// <summary>パネルの真ん中が、ほかの窓に隠れていないか。</summary>
+    private static bool OnTop()
+    {
+        GetWindowRect(Panel(), out var r);
+        return GetAncestor(WindowFromPoint(new Point((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2)), 2) == Panel();
+    }
+
     /// <summary>一覧の所に、何か描かれているか。背景だけなら、色はほとんど1つしかない。</summary>
     private static bool Drawn()
     {
@@ -1012,6 +1071,20 @@ internal static class Program
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr FindWindow(string? cls, string title);
+
+    private delegate bool EnumProc(IntPtr hwnd, IntPtr state);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumProc each, IntPtr state);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int pid);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr WindowFromPoint(Point point);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetAncestor(IntPtr hwnd, uint kind);
 
     [DllImport("user32.dll")]
     private static extern bool GetWindowDisplayAffinity(IntPtr hwnd, out uint affinity);
