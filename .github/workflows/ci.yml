@@ -68,6 +68,16 @@ jobs:
           name: screens
           path: artifacts/screens
           retention-days: 7
+      - name: スクショをログにも出す
+        if: always()
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem artifacts/screens/2[06]*.png, artifacts/screens/3*.png, artifacts/screens/99*.png | ForEach-Object {
+            $b = [System.Drawing.Image]::FromFile($_.FullName); $m = New-Object IO.MemoryStream
+            $b.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); $b.Dispose()
+            Write-Output ("SHOT " + $_.BaseName + " " + [Convert]::ToBase64String($m.ToArray()))
+          }
       - name: ハッシュを付ける
         shell: pwsh
         run: |

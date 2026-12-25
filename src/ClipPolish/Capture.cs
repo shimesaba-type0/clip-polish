@@ -27,9 +27,7 @@ internal static class Capture
         }
         else
         {
-            return settings.CaptureWith == CaptureApp.Flameshot
-                ? "Flameshot が見つかりません。flameshot.exe を選んでください"
-                : "撮影に使うアプリの exe が見つかりません。選び直してください";
+            return Missing(settings) ?? "撮影に使うアプリを起動できませんでした";
         }
 
         try
@@ -52,6 +50,12 @@ internal static class Capture
             };
         }
     }
+
+    /// <returns>選んだアプリが見つからなければ、その知らせ。</returns>
+    public static string? Missing(Settings settings) =>
+        settings.CaptureWith == CaptureApp.SnippingTool || Command(settings) is not null ? null
+        : settings.CaptureWith == CaptureApp.Flameshot ? "Flameshot が見つかりません。flameshot.exe を選んでください"
+        : "撮影に使うアプリの exe が見つかりません。選び直してください";
 
     /// <summary>Snipping Tool 以外を選んだときに起動するもの。見つからなければ null。</summary>
     public static CaptureCommand? Command(Settings settings) =>

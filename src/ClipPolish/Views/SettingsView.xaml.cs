@@ -34,6 +34,15 @@ public partial class SettingsView : UserControl
         Setup(OpenKeyBox, s => s.OpenKey, (s, v) => s.OpenKey = v);
         Setup(CaptureKeyBox, s => s.CaptureKey, (s, v) => s.CaptureKey = v);
         Setup(DelayedKeyBox, s => s.DelayedCaptureKey, (s, v) => s.DelayedCaptureKey = v);
+        DelayBox.TextChanged += (_, _) => Change(s =>
+        {
+            // 打ちかけや範囲の外は受け取らない
+            if (int.TryParse(DelayBox.Text, out var seconds) && seconds is >= 1 and <= 30)
+            {
+                s.CaptureDelaySeconds = seconds;
+            }
+        });
+        DelayBox.LostKeyboardFocus += (_, _) => DelayBox.Text = _panel.Settings.CaptureDelaySeconds.ToString();
         Choices(KeepChoices, [(KeepFor.UntilPowerOff, "電源を切るまで"), (KeepFor.EightHours, "8時間"), (KeepFor.FourHours, "4時間"), (KeepFor.TwoHours, "2時間")], (s, v) => s.Keep = v);
         Choices(CaptureChoices, [(CaptureApp.SnippingTool, "Snipping Tool"), (CaptureApp.Flameshot, "Flameshot"), (CaptureApp.Other, "その他")], (s, v) =>
         {
@@ -71,7 +80,7 @@ public partial class SettingsView : UserControl
         OtherPathBox.Text = s.CapturePath;
         OtherArgumentsBox.Text = s.CaptureArguments;
         UpdateCaptureApp();
-        DelayedLabel.Text = $"{s.CaptureDelaySeconds}秒待って撮る";
+        DelayBox.Text = s.CaptureDelaySeconds.ToString();
         GlassSlider.Value = s.Glass;
         GlassSlider.IsEnabled = glassWorks;
         GlassNote.Text = glassWorks ? "" : "この Windows の設定か版では、すりガラスを使えません。";

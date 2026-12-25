@@ -29,6 +29,8 @@ public sealed class Icon : FrameworkElement
         ["Redo"] = Parse("M16 5L20 9L16 13 M20 9H10A5.5 5.5 0 0 0 10 20H13"),
         ["Trash"] = Parse("M4 7H20 M9 7V4H15V7 M6 7L7 20H17L18 7 M10 11V16 M14 11V16"),
         ["Gear"] = Parse("M4 7H13 M17 7H20 M4 17H7 M11 17H20 M15 4.5V9.5 M9 14.5V19.5"),
+        ["Camera"] = Parse("M4 8H8L9.5 5.5H14.5L16 8H20V19H4Z M12 10A3.2 3.2 0 1 0 12 16.4A3.2 3.2 0 1 0 12 10"),
+        ["Down"] = Parse("M6 10L12 16L18 10"),
         ["Search"] = Parse("M10.5 4A6.5 6.5 0 1 0 10.5 17A6.5 6.5 0 1 0 10.5 4 M15.5 15.5L21 21"),
     };
 

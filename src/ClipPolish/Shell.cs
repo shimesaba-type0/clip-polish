@@ -20,6 +20,9 @@ internal sealed class Shell : IDisposable
     private readonly MessageWindow _window = new();
     private readonly RecentApps _recent = new();
     private bool _capturing;
+
+    /// <summary>撮るまで待っている間だけある。</summary>
+    private CountdownWindow? _countdown;
     private readonly ClipboardWriter _writer;
     private readonly ClipboardRecorder _recorder;
     private readonly Tray _tray;
@@ -90,8 +93,8 @@ internal sealed class Shell : IDisposable
         foreach (var (id, text, action) in new (int, string, Action)[]
         {
             (OpenId, Settings.OpenKey, OnOpenKey),
-            (CaptureId, Settings.CaptureKey, Capture),
-            (DelayedId, Settings.DelayedCaptureKey, CaptureLater),
+            (CaptureId, Settings.CaptureKey, () => OnCaptureKey(Capture)),
+            (DelayedId, Settings.DelayedCaptureKey, () => OnCaptureKey(CaptureLater)),
         })
         {
             if (!Hotkey.TryParse(text, out var key) || !_window.Register(id, key, action))
@@ -118,16 +121,70 @@ internal sealed class Shell : IDisposable
         _panel.ShowSettings();
     }
 
-    public async void Capture()
+    /// <summary>すぐ撮る。</summary>
+    public void Capture() => CaptureAfter(0);
+
+    /// <summary>設定した秒数だけ待ってから撮る。</summary>
+    public void CaptureLater() => CaptureAfter(Settings.CaptureDelaySeconds);
+
+    /// <summary>パネルのボタンから撮る。使っていたアプリに戻してから始める。</summary>
+    public void CaptureFromPanel(int seconds)
     {
+        _panel.Dismiss();
+        CaptureAfter(seconds, leaving: true);
+    }
+
+    /// <summary>撮影のキー。待っている間にもう一度押すと、撮るのをやめる。</summary>
+    private void OnCaptureKey(Action capture)
+    {
+        if (_countdown is { } waiting)
+        {
+            waiting.Cancel();
+        }
+        else
+        {
+            capture();
+        }
+    }
+
+    /// <param name="leaving">画面から消えたばかりの、写ってほしくないものがある。</param>
+    private async void CaptureAfter(int seconds, bool leaving = false)
+    {
+        _countdown?.Cancel();
+
         // 起動を待っている間に押されたぶんは数えない
         if (_capturing)
         {
             return;
         }
 
+        // 呼べないとわかっているなら、待たせずに知らせる
+        if (seconds > 0 && ClipPolish.Capture.Missing(Settings) is null)
+        {
+            var countdown = new CountdownWindow(seconds);
+            _countdown = countdown;
+            var finished = await countdown.RunAsync();
+            if (_countdown == countdown)
+            {
+                _countdown = null;
+            }
+
+            if (!finished)
+            {
+                return;
+            }
+
+            leaving = true;
+        }
+
         _capturing = true;
-        _panel.LeavePicture();
+        leaving |= _panel.LeavePicture();
+        if (leaving)
+        {
+            // 消したものが、画面からも消えるのを待つ
+            await Task.Delay(200);
+        }
+
         var problem = await ClipPolish.Capture.StartAsync(Settings);
         _capturing = false;
         if (problem is not null)
@@ -136,12 +193,6 @@ internal sealed class Shell : IDisposable
             OpenPanel();
             _panel.ShowCaptureSettings(problem);
         }
-    }
-
-    public async void CaptureLater()
-    {
-        await Task.Delay(TimeSpan.FromSeconds(Settings.CaptureDelaySeconds));
-        Capture();
     }
 
     public void TogglePause()
@@ -229,6 +280,11 @@ internal sealed class Shell : IDisposable
 
     private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
     {
+        if (e.Reason == SessionSwitchReason.SessionLock)
+        {
+            Application.Current?.Dispatcher.BeginInvoke(() => _countdown?.Cancel());
+        }
+
         if (e.Reason == SessionSwitchReason.SessionLock && Settings.ClearOnLock)
         {
             ClearNow();

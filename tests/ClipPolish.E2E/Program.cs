@@ -23,6 +23,7 @@ internal static class Program
     private const string SecondTitle = "2つ目の貼り先";
 
     private static readonly List<string> Results = [];
+    private static string _cameraLog = "";
     private static bool _failed;
     private static string _exe = "";
     private static string _out = "";
@@ -82,6 +83,7 @@ internal static class Program
             SecondLaunch();
             LongUse();
             CaptureApps();
+            CaptureButton();
             MoveWindow();
             ResizeWindow();
             StayOpen();
@@ -551,7 +553,7 @@ internal static class Program
         Check("Flameshot を選ぶと、見つからないことと場所を選ぶボタンが出る", Wait(() =>
             Find("flameshot.exe が見つかりません。場所を選んでください。", ControlType.Text) is not null && Find("flameshot.exe を選ぶ", ControlType.Button) is not null));
         SelectChoice("その他");
-        Set("撮影に使う exe の場所", "\"" + Environment.ProcessPath! + "\"");
+        Set("撮影に使う exe の場所", "\"" + QuietCamera() + "\"");
         Set("撮影に使う exe の引数", $"--camera \"{log}\" one \"two three\"");
         Find("撮影に使う exe の引数", ControlType.Edit)!.SetFocus();
         Thread.Sleep(200);
@@ -568,14 +570,153 @@ internal static class Program
         Press(Esc);
         Wait(() => !Visible());
 
-        File.Delete(log);
+        _cameraLog = log;
+    }
+
+    /// <summary>パネルのボタンと、待っている間の残り秒数。CaptureApps で選んだ代わりのアプリで確かめる。</summary>
+    private static void CaptureButton()
+    {
+        var log = _cameraLog;
+        void Set(string name, string value) => ((ValuePattern)Find(name, ControlType.Edit)!.GetCurrentPattern(ValuePattern.Pattern)).SetValue(value);
+        string Delay() => ((ValuePattern)Find("撮るまで待つ秒数", ControlType.Edit)!.GetCurrentPattern(ValuePattern.Pattern)).Current.Value;
+        IntPtr form = On(() => _form.Handle);
+        bool Taken(int milliseconds = 10000) => Wait(() => Read(log) == "one|two three", milliseconds);
+        void Forget()
+        {
+            Thread.Sleep(200);
+            File.Delete(log);
+        }
+
+        Rectangle Of(IntPtr hwnd)
+        {
+            GetWindowRect(hwnd, out var r);
+            return Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
+        }
+
+        void ClickOn(string name)
+        {
+            var r = Find(name, ControlType.Button)!.Current.BoundingRectangle;
+            Click((int)(r.X + r.Width / 2), (int)(r.Y + r.Height / 2));
+        }
+
+        Focus(_plain);
+        SetCursorPos(300, 60);
+        Thread.Sleep(300);
+        using var before = Screenshot();
+        Forget();
+
+        // キーで待つ
         var clock = Stopwatch.StartNew();
         Chord(Ctrl, Alt, Shift, 'P');
-        Check("少し待ってから撮るキーも、同じアプリを呼ぶ", Wait(() => Read(log) == "one|two three", 12000) && clock.ElapsedMilliseconds >= 2900, $"{clock.ElapsedMilliseconds} ミリ秒 / {Read(log)}");
+        Check("待っている間は残り秒数が出る", Wait(() => Countdown() != default), "");
+        var at = Of(Countdown());
+        Thread.Sleep(200);
+        using (var during = Screenshot())
+        {
+            Check("残り秒数が実際に描かれている", Difference(before, during, at) > 0.5, $"{at} / {Difference(before, during, at):0.000}");
+        }
 
+        Check("残り秒数が出ても、使っているアプリが前のまま", GetForegroundWindow() == form);
+        Shot("30-countdown");
+        Check("少し待ってから撮るキーも、同じアプリを呼ぶ", Taken() && clock.ElapsedMilliseconds >= 2900, $"{clock.ElapsedMilliseconds} ミリ秒 / {Read(log)}");
+        Check("撮った画面に、残り秒数が写っていない", InPicture(before, at) < 0.01, $"{InPicture(before, at):0.000}");
+
+        // 途中でやめる
+        Forget();
+        Chord(Ctrl, Alt, Shift, 'P');
+        var shown = Wait(() => Countdown() != default);
+        Chord(Ctrl, Alt, 'P');
+        Check("待っている間に撮影のキーを押すと、やめる", shown && Wait(() => Countdown() == default, 600));
+        Chord(Ctrl, Alt, Shift, 'P');
+        shown = Wait(() => Countdown() != default);
+        Click(at.X + at.Width / 2, at.Y + at.Height / 2);
+        Check("残り秒数をクリックすると、やめる", shown && Wait(() => Countdown() == default, 600));
+        Check("残り秒数をクリックしても、使っているアプリが前のまま", GetForegroundWindow() == form);
+        Thread.Sleep(3600);
+        Check("やめた後は撮らない", !File.Exists(log), Read(log));
+
+        // すぐ撮るボタン
+        SetCursorPos(300, 60);
+        Open();
+        var panel = Of(Panel());
+        Shot("31-capture-button");
+        ClickOn("画面を撮る");
+        Check("カメラのボタンで、すぐ撮れる", Taken() && Countdown() == default, Read(log));
+        Check("カメラのボタンで撮ると、パネルは閉じて写らない", !Visible() && InPicture(before, panel) < 0.01, $"{InPicture(before, panel):0.000}");
+        Check("カメラのボタンで撮ると、使っていたアプリに戻る", GetForegroundWindow() == form);
+        Check("撮り終わっても、パネルは閉じたまま", !Wait(Visible, 700));
+        Forget();
+
+        // 待ってから撮るボタン。待つ間に、ほかのアプリでメニューを開いておく
+        Open();
+        ClickOn("待ってから撮る");
+        string[] choices = [];
+        Check("となりの矢印で、3秒・5秒・10秒を選べる", Wait(() => (choices = [.. MenuItems().Select(m => m.Current.Name)]).Length > 0)
+            && choices.SequenceEqual(["3秒待って撮る", "5秒待って撮る", "10秒待って撮る"]), string.Join("|", choices));
+        Thread.Sleep(200);
+        Shot("32-wait-menu");
+        var three = MenuItems().First().Current.BoundingRectangle;
+        clock.Restart();
+        Click((int)(three.X + three.Width / 2), (int)(three.Y + three.Height / 2));
+        Check("秒数を選ぶと、パネルが閉じて残り秒数が出る", Wait(() => Countdown() != default && !Visible()));
+        Check("秒数を選ぶと、使っていたアプリに戻る", Wait(() => GetForegroundWindow() == form));
+        Press(0x5D); // メニューを開くキー
+        Check("ほかのアプリのメニューを開ける", Wait(MenuOpen, 1500));
+        Check("選んだ秒数だけ待って撮る", Taken() && clock.ElapsedMilliseconds is >= 2900 and < 8000, $"{clock.ElapsedMilliseconds} ミリ秒");
+        Check("待つ間に開いたメニューが、開いたまま撮れる", Read(log + ".menu") == "True", Read(log + ".menu"));
+        Press(Esc);
+        Wait(() => !MenuOpen());
+        Focus(_plain);
+        Forget();
+
+        // 開いたままのパネルから撮る
+        SetCursorPos(300, 60);
+        Open();
+        Chord(Alt, 'K');
+        Thread.Sleep(200);
+        panel = Of(Panel());
+        ClickOn("画面を撮る");
+        Check("開いたまま: カメラのボタンで撮れて、パネルは写らない", Taken() && InPicture(before, panel) < 0.01, $"{InPicture(before, panel):0.000}");
+        Check("開いたまま: 撮り終わると、元の場所にある", Wait(() => Visible() && GetWindowDisplayAffinity(Panel(), out var a) && a == 0) && Of(Panel()) == panel, $"{panel} → {Of(Panel())}");
+        Chord(Ctrl, Alt, 'V');
+        Wait(() => GetForegroundWindow() == Panel());
+        Chord(Alt, 'K');
+        Forget();
+
+        // 待つ秒数の設定
+        void SetDelay(string value)
+        {
+            Chord(Ctrl, Comma);
+            Thread.Sleep(400);
+            Find("撮るまで待つ秒数", ControlType.Edit)!.SetFocus();
+            Set("撮るまで待つ秒数", value);
+            Thread.Sleep(100);
+        }
+
+        void Leave()
+        {
+            Press(Esc);
+            Thread.Sleep(200);
+            Press(Esc);
+            Wait(() => !Visible());
+        }
+
+        SetDelay("1");
+        Shot("33-delay-setting");
+        Leave();
+        clock.Restart();
+        Chord(Ctrl, Alt, Shift, 'P');
+        Check("待つ秒数を設定で変えられる", Taken() && clock.ElapsedMilliseconds is >= 900 and < 2900, $"{clock.ElapsedMilliseconds} ミリ秒");
+        Open();
+        SetDelay("45");
+        Leave();
         Open();
         Chord(Ctrl, Comma);
         Thread.Sleep(400);
+        Check("範囲の外の秒数は受け取らない", Delay() == "1", Delay());
+        Set("撮るまで待つ秒数", "3");
+
+        // 呼べないとき
         Set("撮影に使う exe の場所", @"C:\ない\camera.exe");
         Press(Esc);
         Thread.Sleep(200);
@@ -597,9 +738,90 @@ internal static class Program
         .FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text))
         .Cast<AutomationElement>().Select(e => e.Current.Name)];
 
-    /// <summary>撮影アプリの代わり。画像をクリップボードに入れて、受け取った引数を書き残す。</summary>
+    /// <summary>待っている間に出る、残り秒数の窓。なければ default。</summary>
+    private static IntPtr Countdown()
+    {
+        IntPtr found = default;
+        EnumWindows((hwnd, _) =>
+        {
+            var title = new System.Text.StringBuilder(64);
+            _ = GetWindowText(hwnd, title, title.Capacity);
+            if (IsWindowVisible(hwnd) && title.ToString().StartsWith("撮影まで", StringComparison.Ordinal))
+            {
+                found = hwnd;
+            }
+
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    /// <summary>clip polish が開いているメニューの項目。</summary>
+    private static List<AutomationElement> MenuItems() => [.. AutomationElement.RootElement.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, _app!.Id))
+        .Cast<AutomationElement>()
+        .SelectMany(w => w.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem)).Cast<AutomationElement>())];
+
+    /// <summary>Windows 標準の右クリックメニューが、どこかで開いているか。</summary>
+    private static bool MenuOpen() => FindWindow("#32768", null) is var m && m != IntPtr.Zero && IsWindowVisible(m);
+
+    private static Bitmap Screenshot()
+    {
+        var area = Screen.PrimaryScreen!.Bounds;
+        var b = new Bitmap(area.Width, area.Height);
+        using var g = Graphics.FromImage(b);
+        g.CopyFromScreen(area.Location, Point.Empty, area.Size);
+        return b;
+    }
+
+    /// <summary>その範囲で、見た目の違う点の割合。</summary>
+    private static double Difference(Bitmap a, Bitmap b, Rectangle area)
+    {
+        area.Intersect(new Rectangle(Point.Empty, a.Size));
+        int all = 0, different = 0;
+        for (var y = area.Top; y < area.Bottom; y += 2)
+        {
+            for (var x = area.Left; x < area.Right; x += 2)
+            {
+                Color p = a.GetPixel(x, y), q = b.GetPixel(x, y);
+                all++;
+                different += Math.Abs(p.R - q.R) + Math.Abs(p.G - q.G) + Math.Abs(p.B - q.B) > 24 ? 1 : 0;
+            }
+        }
+
+        return (double)different / Math.Max(1, all);
+    }
+
+    /// <summary>撮影アプリの代わりが撮った画面と、何も出していないときの画面との違い。</summary>
+    private static double InPicture(Bitmap before, Rectangle area)
+    {
+        if (!File.Exists(_cameraLog + ".png"))
+        {
+            return 1;
+        }
+
+        using var picture = new Bitmap(_cameraLog + ".png");
+        return Difference(before, picture, area);
+    }
+
+    /// <summary>自分の exe の写しを、黒い窓を出さない形にする。黒い窓が出ると、開いているメニューが閉じてしまう。</summary>
+    private static string QuietCamera()
+    {
+        var path = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath!)!, "quiet-camera.exe");
+        var bytes = File.ReadAllBytes(Environment.ProcessPath!);
+        bytes[BitConverter.ToInt32(bytes, 0x3C) + 0x5C] = 2; // IMAGE_SUBSYSTEM_WINDOWS_GUI
+        File.WriteAllBytes(path, bytes);
+        return path;
+    }
+
+    /// <summary>撮影アプリの代わり。画面を撮って残し、画像をクリップボードに入れて、受け取った引数を書き残す。</summary>
     private static int RunCamera(string[] args)
     {
+        File.WriteAllText(args[1] + ".menu", MenuOpen().ToString());
+        using (var screen = Screenshot())
+        {
+            screen.Save(args[1] + ".png", ImageFormat.Png);
+        }
+
         using var image = Sample(321, 123);
         Clipboard.SetDataObject(new DataObject(DataFormats.Bitmap, image), copy: true);
         File.WriteAllText(args[1], string.Join("|", args.Skip(2)));
@@ -702,6 +924,10 @@ internal static class Program
         var d = Now();
         Check("小さくしすぎない", d.W is >= 340 and <= 380 && d.H == c.H, $"{d}");
         ActsFit("いちばん狭いときの、書式付きの行のボタン");
+        var search = Find("履歴を探す", ControlType.Edit)!.Current.BoundingRectangle;
+        var camera = Find("画面を撮る", ControlType.Button)!.Current.BoundingRectangle;
+        var close = Find("閉じる", ControlType.Button)!.Current.BoundingRectangle;
+        Check("いちばん狭いときも、検索欄と上のボタンが重ならずに並ぶ", search.Width >= 90 && search.Right <= camera.Left + 1 && close.Right <= d.X + d.W, $"{search} / {camera} / {close}");
         Shot("26-narrow");
 
         // 後のテストのために、元の大きさに戻す
@@ -734,6 +960,11 @@ internal static class Program
             Check("ピンが設定のすぐ左にある", Math.Abs(at.Right - gear.Left) < 3 && Math.Abs(at.Top - gear.Top) < 3, $"{at} / {gear}");
             bool Pinned() => ((TogglePattern)pin.GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState == ToggleState.On;
 
+            var wait = Find("待ってから撮る", ControlType.Button)!.Current.BoundingRectangle;
+            var camera = Find("画面を撮る", ControlType.Button)!.Current.BoundingRectangle;
+            Check("カメラと矢印がピンのすぐ左に並ぶ", Math.Abs(wait.Right - at.Left) < 3 && Math.Abs(camera.Right - wait.Left) < 3, $"{camera} / {wait} / {at}");
+            HintAfterOneSecond("カメラ", "画面を撮る", camera, "画面を撮る (Ctrl+Alt+P)");
+            HintAfterOneSecond("矢印", "待ってから撮る", wait, "待ってから撮る");
             HintAfterOneSecond("ピン", StayName, at, "ウィンドウを開いたままにする (Alt+K)");
             Shot("20-hint");
             HintAfterOneSecond("ピンから移った設定", "設定", gear, "設定 (Ctrl+,)");
@@ -1173,7 +1404,10 @@ internal static class Program
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern IntPtr FindWindow(string? cls, string title);
+    private static extern IntPtr FindWindow(string? cls, string? title);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr hwnd, System.Text.StringBuilder text, int size);
 
     private delegate bool EnumProc(IntPtr hwnd, IntPtr state);
 

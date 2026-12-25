@@ -223,23 +223,25 @@ public partial class PanelWindow : Window
     }
 
     /// <summary>今の画面を撮る前に、写り込まないようにする。</summary>
-    internal void LeavePicture()
+    /// <returns>見えているものを変えたら true。画面に出るまで少しかかる。</returns>
+    internal bool LeavePicture()
     {
         if (!IsVisible)
         {
-            return;
+            return false;
         }
 
         if (!_stay && _mode is (Mode.Pick or Mode.Options))
         {
             HidePanel();
-            return;
+            return true;
         }
 
         // 見えたまま、撮った画像にだけ写らないようにする (WDA_EXCLUDEFROMCAPTURE)
         Native.SetWindowDisplayAffinity(_handle, 0x11);
         _pictureTimer.Stop();
         _pictureTimer.Start();
+        return true;
     }
 
     internal void UpdateTimes()

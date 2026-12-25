@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using ClipPolish.Core;
 
 namespace ClipPolish.Views;
@@ -54,6 +55,8 @@ public partial class PickView : UserControl
         CloseButton.Click += (_, _) => _panel.ClosePanel();
         StayPin.Click += (_, _) => _panel.SetStay(StayPin.IsChecked == true);
         GearButton.Click += (_, _) => _panel.ShowSettings();
+        CaptureButton.Click += (_, _) => _panel.Shell.CaptureFromPanel(0);
+        WaitButton.Click += (_, _) => OpenWaitMenu();
         Rows.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((_, e) =>
         {
             if (e.OriginalSource is Button { Tag: string action })
@@ -109,6 +112,7 @@ public partial class PickView : UserControl
             return;
         }
 
+        CaptureButton.ToolTip = $"画面を撮る ({_panel.Settings.CaptureKey})";
         var query = SearchBox.Text;
         Placeholder.Visibility = query.Length == 0 ? Visibility.Visible : Visibility.Hidden;
         var items = Search.Run(_panel.History.Items, _kind, query);
@@ -347,6 +351,21 @@ public partial class PickView : UserControl
         Add("delete", "Trash", "消す", "Delete");
         Add("clear", "Trash", "ピン以外をすべて消す", "");
         Add("settings", "Gear", "設定", "Ctrl+,");
+        menu.IsOpen = true;
+    }
+
+    private void OpenWaitMenu()
+    {
+        var menu = new ContextMenu { PlacementTarget = WaitButton, Placement = PlacementMode.Bottom };
+        foreach (var seconds in new[] { 3, 5, 10 })
+        {
+            var entry = new MenuItem { Header = $"{seconds}秒待って撮る" };
+
+            // メニューが閉じて、フォーカスを戻し終えてから始める
+            entry.Click += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Background, () => _panel.Shell.CaptureFromPanel(seconds));
+            menu.Items.Add(entry);
+        }
+
         menu.IsOpen = true;
     }
 

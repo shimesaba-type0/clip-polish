@@ -49,12 +49,16 @@
           </Grid.RowDefinitions>
           <TextBlock Margin="0,0,16,0" VerticalAlignment="Center" Text="パネルを開く" />
           <TextBlock Grid.Row="1" Margin="0,0,16,0" VerticalAlignment="Center" Text="画面を撮る" />
-          <TextBlock x:Name="DelayedLabel" Grid.Row="2" Margin="0,0,16,0" VerticalAlignment="Center" />
+          <StackPanel Grid.Row="2" Margin="0,0,16,0" VerticalAlignment="Center" Orientation="Horizontal">
+            <TextBox x:Name="DelayBox" Width="42" MaxLength="2" TextAlignment="Center" InputMethod.IsInputMethodEnabled="False" Style="{StaticResource Input}"
+                     ToolTip="1〜30秒" AutomationProperties.Name="撮るまで待つ秒数" />
+            <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" Text="秒待って撮る" />
+          </StackPanel>
           <v:HotkeyBox x:Name="OpenKeyBox" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource Input}" AutomationProperties.Name="パネルを開くキー" />
           <v:HotkeyBox x:Name="CaptureKeyBox" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource Input}" AutomationProperties.Name="画面を撮るキー" />
           <v:HotkeyBox x:Name="DelayedKeyBox" Grid.Row="2" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource Input}" AutomationProperties.Name="少し待ってから撮るキー" />
         </Grid>
-        <TextBlock Style="{StaticResource Note}" Text="欄を選んで、使いたいキーを押すと変わります。" />
+        <TextBlock Style="{StaticResource Note}" Text="キーの欄を選んで、使いたいキーを押すと変わります。待つ秒数は1〜30で書けます。" />
 
         <TextBlock x:Name="CaptureHead" Style="{StaticResource Head}" Text="撮影に使うアプリ" />
         <WrapPanel x:Name="CaptureChoices" />
