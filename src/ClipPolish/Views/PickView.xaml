@@ -105,19 +105,19 @@
                       <TextBlock v:Highlight.Query="{Binding Query}" v:Highlight.Text="{Binding Preview}" Margin="0,10,0,0" LineHeight="21" TextWrapping="Wrap" Visibility="{Binding BigTextVisibility}" />
                     </Grid>
                     <StackPanel x:Name="Acts" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,10,0,0" Orientation="Horizontal" Visibility="Collapsed">
-                      <Button Tag="paste" Style="{StaticResource RowGoButton}" ToolTip="貼る (Enter)" AutomationProperties.Name="貼る">
+                      <Button Tag="paste" Style="{StaticResource RowGoButton}" ToolTip="{Binding PasteTip}" AutomationProperties.Name="貼る">
                         <l:Icon Kind="Paste" />
                       </Button>
-                      <Button Tag="plain" Style="{StaticResource RowButton}" ToolTip="書式なしで貼る (Shift+Enter)" AutomationProperties.Name="書式なしで貼る" Visibility="{Binding PlainVisibility}">
+                      <Button Tag="plain" Style="{StaticResource RowButton}" ToolTip="{Binding PlainTip}" AutomationProperties.Name="書式なしで貼る" Visibility="{Binding PlainVisibility}">
                         <l:Icon Kind="Plain" />
                       </Button>
-                      <Button Tag="polish" Style="{StaticResource RowButton}" ToolTip="磨く (Tab)" AutomationProperties.Name="磨く" Visibility="{Binding PolishVisibility}">
+                      <Button Tag="polish" Style="{StaticResource RowButton}" ToolTip="磨く (Tab)&#x0a;貼る前に手直しする" AutomationProperties.Name="磨く" Visibility="{Binding PolishVisibility}">
                         <l:Icon Kind="Polish" />
                       </Button>
-                      <Button Tag="pin" x:Name="PinButton" Style="{StaticResource RowButton}" ToolTip="{Binding PinTip}" AutomationProperties.Name="{Binding PinTip}">
+                      <Button Tag="pin" x:Name="PinButton" Style="{StaticResource RowButton}" ToolTip="{Binding PinTip}" AutomationProperties.Name="{Binding PinName}">
                         <l:Icon Kind="Pin" />
                       </Button>
-                      <Button Tag="delete" Style="{StaticResource RowButton}" ToolTip="消す (Delete)" AutomationProperties.Name="消す">
+                      <Button Tag="delete" Style="{StaticResource RowButton}" ToolTip="消す (Delete)&#x0a;一覧から消す。すぐなら元に戻せる" AutomationProperties.Name="消す">
                         <l:Icon Kind="Trash" />
                       </Button>
                     </StackPanel>

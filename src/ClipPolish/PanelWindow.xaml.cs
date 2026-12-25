@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -937,7 +938,18 @@ public partial class PanelWindow : Window
         CloseHint();
         if (_hintOwner is { IsVisible: true, IsMouseOver: true, ToolTip: string text } owner)
         {
-            _hint = new ToolTip { Content = text, PlacementTarget = owner, Placement = PlacementMode.Mouse, IsOpen = true };
+            // 2行目があれば、名前を太くして説明と分ける
+            var lines = text.Split('\n', 2);
+            var content = new TextBlock { Text = lines[0] };
+            if (lines.Length > 1)
+            {
+                content.Text = "";
+                content.Inlines.Add(new Run(lines[0]) { FontWeight = FontWeights.SemiBold });
+                content.Inlines.Add(new LineBreak());
+                content.Inlines.Add(new Run(lines[1]));
+            }
+
+            _hint = new ToolTip { Content = content, PlacementTarget = owner, Placement = PlacementMode.Mouse, IsOpen = true };
         }
     }
 
