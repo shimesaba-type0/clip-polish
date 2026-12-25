@@ -31,7 +31,7 @@
       <Button x:Name="PasteButton" DockPanel.Dock="Right" Style="{StaticResource GoButton}" AutomationProperties.Name="埋めて貼る">
         <StackPanel Orientation="Horizontal">
           <TextBlock Text="貼る" />
-          <Border Style="{StaticResource KeyCap}"><TextBlock FontSize="11.5" Text="Ctrl+Enter" /></Border>
+          <TextBlock Style="{StaticResource KeyName}" Text="Ctrl+Enter" />
         </StackPanel>
       </Button>
       <Button x:Name="RawButton" DockPanel.Dock="Right" Margin="0,0,8,0" Content="埋めずに貼る" Style="{StaticResource AltButton}" ToolTip="{}{{ }} の印も、書いてあるとおりに貼ります" />

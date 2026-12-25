@@ -336,15 +336,15 @@ public partial class PickView : UserControl
             menu.Items.Add(entry);
         }
 
-        Add("paste", "", "貼る", "Enter");
+        Add("paste", "Paste", "貼る", "Enter");
         if (item.HasFormatting || item.Kind == ClipKind.File)
         {
-            Add("plain", "Text", "書式なしで貼る", "Shift+Enter");
+            Add("plain", "Plain", "書式なしで貼る", "Shift+Enter");
         }
 
         if (item.Kind != ClipKind.File)
         {
-            Add("polish", "", "磨く", "Tab");
+            Add("polish", "Polish", "磨く", "Tab");
         }
 
         Add("pin", "Pin", item.Pinned ? "ピンを外す" : "ピン留め", "Alt+P");

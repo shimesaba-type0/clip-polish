@@ -7,11 +7,8 @@
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="Margin" Value="0,0,8,0" />
     </Style>
-    <Style x:Key="Key" TargetType="Border" BasedOn="{StaticResource KeyCap}">
-      <Setter Property="Margin" Value="6,0,0,0" />
-    </Style>
     <Style x:Key="Slot" TargetType="TextBox" BasedOn="{StaticResource Input}">
-      <Setter Property="Height" Value="34" />
+      <Setter Property="Height" Value="32" />
       <Setter Property="Padding" Value="8,0" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
@@ -45,12 +42,12 @@
         <StackPanel Margin="0,0,14,6" Orientation="Horizontal">
           <TextBlock Style="{StaticResource Name}" Text="行頭に" />
           <TextBox x:Name="PrefixBox" Width="104" Style="{StaticResource Slot}" ToolTip="各行の頭に足す文字 (Alt+H)" AutomationProperties.Name="行頭に足す文字" />
-          <Border Style="{StaticResource Key}"><TextBlock FontSize="11.5" Text="Alt+H" /></Border>
+          <TextBlock Style="{StaticResource KeyName}" Text="Alt+H" />
         </StackPanel>
         <StackPanel Margin="0,0,14,6" Orientation="Horizontal">
           <TextBlock Style="{StaticResource Name}" Text="行末に" />
           <TextBox x:Name="SuffixBox" Width="104" Style="{StaticResource Slot}" ToolTip="各行の末尾に足す文字 (Alt+E)" AutomationProperties.Name="行末に足す文字" />
-          <Border Style="{StaticResource Key}"><TextBlock FontSize="11.5" Text="Alt+E" /></Border>
+          <TextBlock Style="{StaticResource KeyName}" Text="Alt+E" />
         </StackPanel>
         <StackPanel x:Name="NumberPart" Margin="0,0,6,6" Orientation="Horizontal" Visibility="Collapsed">
           <TextBlock Style="{StaticResource Name}" Text="番号は" />
@@ -69,28 +66,28 @@
       <Button x:Name="PasteButton" DockPanel.Dock="Right" VerticalAlignment="Bottom" Style="{StaticResource GoButton}" ToolTip="直した文字を、書式なしで貼ります (Ctrl+Enter)">
         <StackPanel Orientation="Horizontal">
           <TextBlock Text="磨いて貼る" />
-          <Border Style="{StaticResource KeyCap}"><TextBlock FontSize="11.5" Text="Ctrl+Enter" /></Border>
+          <TextBlock Style="{StaticResource KeyName}" Text="Ctrl+Enter" />
         </StackPanel>
       </Button>
       <WrapPanel Margin="0,0,0,-6" VerticalAlignment="Bottom">
-        <Button x:Name="JoinButton" MinHeight="38" Focusable="False" Style="{StaticResource SmallButton}" AutomationProperties.Name="改行をつなぐ"
+        <Button x:Name="JoinButton" Focusable="False" Style="{StaticResource SmallButton}" AutomationProperties.Name="改行をつなぐ"
                 ToolTip="文の途中で切れた改行をつなぎます。行を選んでいれば、その行をすべてつなぎます (Alt+J)">
           <StackPanel Orientation="Horizontal">
             <TextBlock Text="改行をつなぐ" />
-            <Border Style="{StaticResource Key}"><TextBlock FontSize="11.5" Text="Alt+J" /></Border>
+            <TextBlock Style="{StaticResource KeyName}" Text="Alt+J" />
           </StackPanel>
         </Button>
-        <Button x:Name="VariableButton" MinHeight="38" Focusable="False" Style="{StaticResource SmallButton}" AutomationProperties.Name="変数にする"
+        <Button x:Name="VariableButton" Focusable="False" Style="{StaticResource SmallButton}" AutomationProperties.Name="変数にする"
                 ToolTip="選んだ文字を、貼るたびに変えられる欄にします (Alt+V)">
           <StackPanel Orientation="Horizontal">
             <TextBlock Text="変数にする" />
-            <Border Style="{StaticResource Key}"><TextBlock FontSize="11.5" Text="Alt+V" /></Border>
+            <TextBlock Style="{StaticResource KeyName}" Text="Alt+V" />
           </StackPanel>
         </Button>
-        <Button x:Name="KeepButton" MinHeight="38" Focusable="False" Style="{StaticResource SmallButton}">
+        <Button x:Name="KeepButton" Focusable="False" Style="{StaticResource SmallButton}">
           <StackPanel Orientation="Horizontal">
             <TextBlock x:Name="KeepText" Text="定型文に保存" />
-            <Border Style="{StaticResource Key}"><TextBlock FontSize="11.5" Text="Ctrl+S" /></Border>
+            <TextBlock Style="{StaticResource KeyName}" Text="Ctrl+S" />
           </StackPanel>
         </Button>
       </WrapPanel>

@@ -192,7 +192,7 @@ internal static class Program
         var fit = acts.All(b => !b.IsEmpty && b.Width > 20 && b.Left >= r.Left && b.Right <= r.Right && b.Bottom <= r.Bottom);
         var apart = acts.All(a => acts.Count(b => a.Left < b.Right && b.Left < a.Right && a.Top < b.Bottom && b.Top < a.Bottom) == 1);
         Check($"{name}がパネルに収まる", fit && apart, string.Join(" / ", acts));
-        Check($"{name}に Shift+Enter と書いてある", Find("Shift+Enter", ControlType.Text) is not null);
+        Check($"{name}が、同じ大きさで1行に並ぶ", acts.All(b => Math.Abs(b.Top - acts[0].Top) < 1 && Math.Abs(b.Width - acts[0].Width) < 1 && Math.Abs(b.Height - acts[0].Height) < 1), string.Join(" / ", acts));
     }
 
     private static void ImageCrop()
@@ -1177,6 +1177,11 @@ internal static class Program
         var b = Now();
         Check("右下の角をドラッグすると大きくなる", Near(b.W, a.W + 90) && Near(b.H, a.H + 50) && (a.X, a.Y) == (b.X, b.Y), $"{a} → {b}");
         Shot("25-resized");
+        foreach (var (button, hint) in new[] { ("貼る", "貼る (Enter)"), ("書式なしで貼る", "書式なしで貼る (Shift+Enter)"), ("磨く", "磨く (Tab)") })
+        {
+            HintAfterOneSecond(button, button, Find(button, ControlType.Button)!.Current.BoundingRectangle, hint);
+        }
+
         Press(Esc);
         Wait(() => !Visible());
         SetCursorPos(300, 60);
