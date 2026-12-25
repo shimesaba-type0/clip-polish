@@ -68,27 +68,40 @@ internal static class Program
             // TRY-BEGIN
             if (Environment.GetEnvironmentVariable("TRY_FLAMESHOT") is not null)
             {
-                File.WriteAllText(Path.Combine(_data, "settings.json"), """{ "CaptureWith": "Flameshot" }""");
-                StartApp();
-                for (var n = 0; n < 2; n++)
+                const string exe = @"C:\Program Files\Flameshot\bin\flameshot.exe";
+                void Clear()
                 {
+                    foreach (var p in Process.GetProcessesByName("flameshot")) { try { p.Kill(); } catch { } }
+                    Thread.Sleep(800);
+                }
+
+                foreach (var (daemon, arguments, accept) in new[] { (false, "gui --clipboard", "Enter"), (false, "gui --clipboard", "button"), (false, "gui", "Ctrl+C"), (true, "gui --clipboard", "Enter"), (true, "gui", "Ctrl+C"), (true, "gui --clipboard --raw", "Enter") })
+                {
+                    Clear();
+                    if (_app is { HasExited: false }) { _app.Kill(); _app.WaitForExit(); }
+                    var json = System.Text.Json.JsonSerializer.Serialize(new { CaptureWith = "Other", CapturePath = exe, CaptureArguments = arguments });
+                    File.WriteAllText(Path.Combine(_data, "settings.json"), json);
+                    StartApp();
+                    On(() => Clipboard.SetText("before"));
+                    if (daemon) { Process.Start(exe)!.Dispose(); Thread.Sleep(3000); }
                     Focus(_plain);
+                    var seq = GetClipboardSequenceNumber();
                     Chord(Ctrl, Alt, 'P');
-                    var up = Wait(() => Process.GetProcessesByName("flameshot").Length > 0, 8000);
-                    Note($"flameshot 起動 {up}: {string.Join(",", Process.GetProcessesByName("flameshot").Select(p => p.MainModule?.FileName))}");
-                    Thread.Sleep(5000);
+                    Thread.Sleep(4500);
                     Drag(300, 300, 700, 600);
-                    Thread.Sleep(1500);
-                    Shot($"30-flameshot-{n}");
-                    Press(Enter);
-                    Thread.Sleep(3000);
-                    Shot($"31-after-{n}");
+                    Thread.Sleep(1200);
+                    if (accept == "Enter") Press(Enter); else if (accept == "button") Click(726, 320); else Chord(Ctrl, 'C');
+                    for (var t = 1; t <= 3; t++)
+                    {
+                        Thread.Sleep(1500);
+                        var formats = On(() => { try { return string.Join(",", Clipboard.GetDataObject()!.GetFormats(false)); } catch (Exception e) { return e.Message; } });
+                        Note($"FLAME daemon={daemon} [{arguments}] {accept} {t * 1.5} 秒: 番号 {seq}→{GetClipboardSequenceNumber()} 形式 {formats} 動作中 {Process.GetProcessesByName("flameshot").Length}");
+                    }
+
                     Open();
-                    Note("履歴: " + string.Join("|", Texts()));
-                    Shot($"32-history-{n}");
+                    Note("FLAME 履歴: " + string.Join("|", Texts().Skip(6)) + " / " + Read(Path.Combine(_data, "error.log")));
                     Press(Esc);
-                    Thread.Sleep(500);
-                    Note($"flameshot 残り {Process.GetProcessesByName("flameshot").Length}");
+                    Thread.Sleep(300);
                 }
 
                 return;
@@ -1218,6 +1231,9 @@ internal static class Program
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetAncestor(IntPtr hwnd, uint kind);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetClipboardSequenceNumber();
 
     [DllImport("user32.dll")]
     private static extern bool GetWindowDisplayAffinity(IntPtr hwnd, out uint affinity);
