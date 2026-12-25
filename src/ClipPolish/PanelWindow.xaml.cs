@@ -43,7 +43,7 @@ public partial class PanelWindow : Window
     /// <summary>貼っている途中。キーを受け付けない。</summary>
     private bool _pasting;
 
-    private static readonly string Try = Environment.GetEnvironmentVariable("CLIP_POLISH_TRY") ?? "0";
+    private static readonly string Try = Environment.GetEnvironmentVariable("CLIP_POLISH_TRY") ?? "2";
 
     /// <summary>貼っても、ほかの窓に移っても閉じない。</summary>
     private bool _stay;
@@ -75,11 +75,7 @@ public partial class PanelWindow : Window
         // Alt+Tab の一覧に出さない (WS_EX_TOOLWINDOW)
         Native.SetWindowLongPtr(_handle, -20, Native.GetWindowLongPtr(_handle, -20) | 0x80);
         _glassWorks = Backdrop.Apply(_handle);
-        if (Try != "1")
-        {
-            HwndSource.FromHwnd(_handle)!.AddHook(KeepGlass);
-        }
-
+        HwndSource.FromHwnd(_handle)!.AddHook(KeepGlass);
         _pictureTimer.Tick += (_, _) => BackInPicture();
         ApplyLook();
         shell.History.Changed += OnHistoryChanged;
@@ -559,15 +555,9 @@ public partial class PanelWindow : Window
         {
             Place();
             Show();
-            if (Try != "3")
-            {
-                Place();
-            }
+            Place();
+            Repaint();
 
-            if (Try == "2")
-            {
-                Native.RedrawWindow(_handle, IntPtr.Zero, IntPtr.Zero, 0x0085);
-            }
         }
 
         Activate();
@@ -584,6 +574,22 @@ public partial class PanelWindow : Window
                 Words.FocusEditor();
                 break;
         }
+    }
+
+    /// <summary>
+    /// 全体を描き直させる。出した直後の絵が画面に届かず、後から変わった所だけが描かれることが
+    /// まれにあるので、出したすぐ後と、少し後の2回行う。
+    /// </summary>
+    private async void Repaint()
+    {
+        if (Try == "0")
+        {
+            return;
+        }
+
+        Native.RedrawWindow(_handle, IntPtr.Zero, IntPtr.Zero, 1);
+        await Task.Delay(100);
+        Native.RedrawWindow(_handle, IntPtr.Zero, IntPtr.Zero, 1);
     }
 
     private void Place()

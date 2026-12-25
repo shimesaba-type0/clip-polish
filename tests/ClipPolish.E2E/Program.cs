@@ -24,6 +24,7 @@ internal static class Program
     private static readonly List<string> Results = [];
     private static bool _failed;
     private static string _exe = "";
+    private static string _way = "";
     private static string _out = "";
     private static string _data = "";
     private static Form _form = null!;
@@ -41,6 +42,7 @@ internal static class Program
 
         _exe = Path.GetFullPath(args[0]);
         _out = Path.GetFullPath(args[1]);
+        _way = args.Length > 2 ? args[2] : "";
         Directory.CreateDirectory(_out);
         _data = Directory.CreateTempSubdirectory("clip-polish-e2e").FullName;
         Application.EnableVisualStyles();
@@ -60,9 +62,15 @@ internal static class Program
         try
         {
             var clock = Stopwatch.StartNew();
+            Environment.SetEnvironmentVariable("CLIP_POLISH_TRY", _way.Length > 0 ? _way : null);
             StartApp();
             Note($"起動して受け付けるまで {clock.ElapsedMilliseconds} ミリ秒");
-            PaintTrial();
+            if (_way.Length > 0)
+            {
+                PaintTrial();
+                return;
+            }
+
             Text();
             RichText();
             ImageCrop();
@@ -657,60 +665,56 @@ internal static class Program
     // TRY-BEGIN
     private static void PaintTrial()
     {
-        foreach (var way in new[] { "0", "1", "2", "3" })
+        var bad = new List<string>();
+        var late = 0;
+        var stop = false;
+        for (var t = 0; t < Environment.ProcessorCount; t++)
         {
-            Environment.SetEnvironmentVariable("CLIP_POLISH_TRY", way);
-            if (_app is { HasExited: false })
-            {
-                _app.Kill();
-                _app.WaitForExit();
-            }
-
-            StartApp();
-            var bad = new List<string>();
-            var late = 0;
-            void See(string what)
-            {
-                Thread.Sleep(150);
-                if (!Drawn())
-                {
-                    bad.Add(what);
-                    Thread.Sleep(600);
-                    late += Drawn() ? 0 : 1;
-                    if (bad.Count == 1)
-                    {
-                        Shot($"29-blank-{way}");
-                    }
-                }
-            }
-
-            using var img = Sample(1200, 700);
-            for (var i = 0; i < 30; i++)
-            {
-                Copy(() => { if (i % 4 == 3) { Clipboard.SetImage(img); } else { Clipboard.SetText("paint " + i); } });
-                Focus(_plain);
-                Chord(Ctrl, Alt, 'V');
-                Wait(Visible);
-                See($"{i}");
-                if (i % 5 == 0)
-                {
-                    Press(Tab);
-                    Thread.Sleep(150);
-                    Press(Esc);
-                    See($"{i}e");
-                }
-
-                Press(i % 3 == 0 ? Enter : Esc);
-                Wait(() => !Visible());
-            }
-
-            Note($"描画の試し {way}: 空 {bad.Count} 回 (0.6秒後も空 {late}) [{string.Join(",", bad)}]");
+            new Thread(() => { while (!Volatile.Read(ref stop)) { Thread.SpinWait(1000); } }) { IsBackground = true, Priority = ThreadPriority.Normal }.Start();
         }
 
-        Environment.SetEnvironmentVariable("CLIP_POLISH_TRY", null);
-        _app!.Kill();
-        _app.WaitForExit();
-        StartApp();
+        var random = new Random(1);
+        var clock = Stopwatch.StartNew();
+        var n = 0;
+        for (; clock.Elapsed.TotalSeconds < 75; n++)
+        {
+            Copy(() => Clipboard.SetText("paint " + n));
+            Focus(_plain);
+            SetCursorPos(random.Next(40, 1100), random.Next(40, 250));
+            Chord(Ctrl, Alt, 'V');
+            Wait(Visible);
+            Thread.Sleep(250);
+            if (!Drawn())
+            {
+                bad.Add(n.ToString());
+                Thread.Sleep(700);
+                late += Drawn() ? 0 : 1;
+                Shot($"29-blank-{n}");
+            }
+
+            Press(Esc);
+            Wait(() => !Visible());
+        }
+
+        Volatile.Write(ref stop, true);
+        Note($"描画の試し {_way}: {n} 回開いて空 {bad.Count} 回 (後でも空 {late}) [{string.Join(",", bad)}]");
+
+        // わざと消して、もう一度前に出したときに戻るか
+        Chord(Ctrl, Alt, 'V');
+        Wait(Visible);
+        Thread.Sleep(500);
+        GetWindowRect(Panel(), out var r);
+        using (var g = Graphics.FromHwnd(Panel()))
+        {
+            g.FillRectangle(Brushes.Gray, 0, 0, r.Right - r.Left, r.Bottom - r.Top);
+        }
+
+        Thread.Sleep(200);
+        var erased = !Drawn();
+        RedrawWindow(Panel(), IntPtr.Zero, IntPtr.Zero, 1);
+        Thread.Sleep(300);
+        Note($"描画の試し {_way}: 消せた {erased}、描き直しで戻った {Drawn()}");
+        Shot("28-redraw");
     }
 
     // TRY-END
@@ -946,6 +950,9 @@ internal static class Program
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr FindWindow(string? cls, string title);
+
+    [DllImport("user32.dll")]
+    private static extern bool RedrawWindow(IntPtr hwnd, IntPtr rect, IntPtr region, uint flags);
 
     [DllImport("user32.dll")]
     private static extern bool GetWindowDisplayAffinity(IntPtr hwnd, out uint affinity);
