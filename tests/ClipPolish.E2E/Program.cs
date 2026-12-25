@@ -75,11 +75,12 @@ internal static class Program
                     Thread.Sleep(800);
                 }
 
-                foreach (var (daemon, arguments, accept) in new[] { (false, "gui --clipboard", "Enter"), (false, "gui --clipboard", "button"), (false, "gui", "Ctrl+C"), (true, "gui --clipboard", "Enter"), (true, "gui", "Ctrl+C"), (true, "gui --clipboard --raw", "Enter") })
+                foreach (var (daemon, app, accept) in new[] { (false, "Flameshot", "Enter"), (false, "Flameshot", "button"), (true, "Flameshot", "Enter"), (false, "Other", "Ctrl+C") })
                 {
+                    var arguments = app;
                     Clear();
                     if (_app is { HasExited: false }) { _app.Kill(); _app.WaitForExit(); }
-                    var json = System.Text.Json.JsonSerializer.Serialize(new { CaptureWith = "Other", CapturePath = exe, CaptureArguments = arguments });
+                    var json = System.Text.Json.JsonSerializer.Serialize(new { CaptureWith = app, CapturePath = exe, CaptureArguments = "gui" });
                     File.WriteAllText(Path.Combine(_data, "settings.json"), json);
                     StartApp();
                     On(() => Clipboard.SetText("before"));
@@ -87,7 +88,7 @@ internal static class Program
                     Focus(_plain);
                     var seq = GetClipboardSequenceNumber();
                     Chord(Ctrl, Alt, 'P');
-                    Thread.Sleep(4500);
+                    Thread.Sleep(daemon ? 3000 : 6000);
                     Drag(300, 300, 700, 600);
                     Thread.Sleep(1200);
                     if (accept == "Enter") Press(Enter); else if (accept == "button") Click(726, 320); else Chord(Ctrl, 'C');

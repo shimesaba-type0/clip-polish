@@ -117,10 +117,10 @@ internal sealed class Shell : IDisposable
         _panel.ShowSettings();
     }
 
-    public void Capture()
+    public async void Capture()
     {
         _panel.LeavePicture();
-        if (ClipPolish.Capture.Start(Settings) is { } problem)
+        if (await ClipPolish.Capture.StartAsync(Settings) is { } problem)
         {
             // 通知は見落としやすいので、直す所をそのまま開く
             OpenPanel();

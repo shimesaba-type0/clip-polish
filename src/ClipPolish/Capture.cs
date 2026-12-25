@@ -9,7 +9,7 @@ namespace ClipPolish;
 internal static class Capture
 {
     /// <returns>始められなかったら、その理由。</returns>
-    public static string? Start(Settings settings)
+    public static async Task<string?> StartAsync(Settings settings)
     {
         ProcessStartInfo start;
         if (settings.CaptureWith == CaptureApp.SnippingTool)
@@ -34,6 +34,11 @@ internal static class Capture
 
         try
         {
+            if (Path.GetFileName(start.FileName).Equals("flameshot.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                await KeepFlameshotRunning(start.FileName);
+            }
+
             Process.Start(start)?.Dispose();
             return null;
         }
@@ -51,6 +56,28 @@ internal static class Capture
     /// <summary>Snipping Tool 以外を選んだときに起動するもの。見つからなければ null。</summary>
     public static CaptureCommand? Command(Settings settings) =>
         CaptureCommand.For(settings, CaptureCommand.FlameshotPlaces(Environment.GetEnvironmentVariable).Concat(Running()), File.Exists);
+
+    /// <summary>
+    /// Flameshot は、トレイに常駐しているものがクリップボードに入れる。常駐がないときに撮ると、
+    /// 画像がどこにも入らないまま終わる(15.0.0 で確認)ので、先に常駐させる。
+    /// </summary>
+    private static async Task KeepFlameshotRunning(string exe)
+    {
+        var running = Process.GetProcessesByName("flameshot");
+        Array.ForEach(running, p => p.Dispose());
+        if (running.Length > 0)
+        {
+            return;
+        }
+
+        using var resident = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) });
+        if (resident is not null)
+        {
+            // 命令を受け取れるようになるまで待つ
+            await Task.Run(() => resident.WaitForInputIdle(5000));
+            await Task.Delay(500);
+        }
+    }
 
     /// <summary>インストールせずに使っている人のために、いま動いている Flameshot の場所も見る。</summary>
     private static IEnumerable<string> Running()

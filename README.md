@@ -33,7 +33,7 @@
 
 キーは設定で変えられます。Ctrl+Alt+V は Excel や PowerPoint の「形式を選択して貼り付け」と重なるので、そちらを使う人は変えてください。
 
-画面を撮るキーは、はじめは Snipping Tool を呼びます。設定の「撮影に使うアプリ」で、Flameshot か好きな exe に変えられます。Flameshot は `flameshot gui --clipboard` で呼ぶので、確定した画像がそのまま履歴に載ります。保存やピン止めのボタンも使いたいときは、「その他」で flameshot.exe を選び、引数を `gui` にしてください。
+画面を撮るキーは、はじめは Snipping Tool を呼びます。設定の「撮影に使うアプリ」で、Flameshot か好きな exe に変えられます。Flameshot は `flameshot gui --clipboard` で呼ぶので、確定した画像がそのまま履歴に載ります。Flameshot が動いていなければ、先にトレイへ常駐させます。常駐がないと、画像がクリップボードに入らないためです。保存やピン止めのボタンも使いたいときは、「その他」で flameshot.exe を選び、引数を `gui` にしてください。
 
 ## 中身の扱い
 
