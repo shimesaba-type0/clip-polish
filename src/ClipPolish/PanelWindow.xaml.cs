@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -42,6 +43,9 @@ public partial class PanelWindow : Window
 
     /// <summary>貼っている途中。キーを受け付けない。</summary>
     private bool _pasting;
+
+    /// <summary>いま出ているヒント。</summary>
+    private ToolTip? _hint;
 
     /// <summary>手で大きさを変え始める前の大きさ。</summary>
     private PanelSize _sizeBefore = new(0, 0);
@@ -90,6 +94,8 @@ public partial class PanelWindow : Window
             HideToast();
             undo?.Invoke();
         };
+        AddHandler(ToolTipService.ToolTipOpeningEvent, new ToolTipEventHandler(OnHint));
+        IsVisibleChanged += (_, _) => CloseHint();
         Glass.MouseLeftButtonDown += OnGrab;
         Glass.PreviewMouseMove += OnGrabMove;
         Glass.PreviewMouseLeftButtonUp += (_, _) => EndGrab();
@@ -137,6 +143,7 @@ public partial class PanelWindow : Window
         Native.GetCursorPos(out var p);
         _mouse = (p.X, p.Y);
         _home = null;
+        _moved.Clear();
     }
 
     /// <summary>パネルが前にあるときに、開くキーをもう一度押した。</summary>
@@ -417,6 +424,11 @@ public partial class PanelWindow : Window
         if (_mode is Mode.Crop or Mode.Words)
         {
             Switch(Mode.Pick);
+            if (IsVisible && !IsActive && !_stay)
+            {
+                // ほかの窓を使っている間は一覧を出しておかない
+                HidePanel();
+            }
         }
 
         Crop.KeepDrafts(_ => false);
@@ -609,9 +621,12 @@ public partial class PanelWindow : Window
 
         // 拡大率の違う画面へ動かすと、丸めで1画素ほど変わることがある
         var now = SizeNow();
-        if (Math.Abs(now.Width - _sizeBefore.Width) > 1 || Math.Abs(now.Height - _sizeBefore.Height) > 1)
+        bool wider = Math.Abs(now.Width - _sizeBefore.Width) > 1, taller = Math.Abs(now.Height - _sizeBefore.Height) > 1;
+        if (wider || taller)
         {
-            Settings.Sizes[_mode.ToString()] = now;
+            // 小さな画面に合わせて縮んでいることがあるので、変えた向きだけを覚える
+            var wanted = Wanted();
+            Settings.Sizes[_mode.ToString()] = new PanelSize(wider ? now.Width : wanted.Width, taller ? now.Height : wanted.Height);
             Shell.SaveSettings();
         }
     }
@@ -670,21 +685,18 @@ public partial class PanelWindow : Window
         Native.RedrawWindow(_handle, IntPtr.Zero, IntPtr.Zero, 1);
     }
 
+    /// <summary>いまの画面の大きさ。手で変えていれば、その大きさ。</summary>
+    private PanelSize Wanted() => Settings.Sizes.GetValueOrDefault(_mode.ToString()) ?? _mode switch
+    {
+        Mode.Crop => new PanelSize(940, 720),
+        Mode.Words => new PanelSize(680, 600),
+        Mode.Options => new PanelSize(470, 600),
+        _ => new PanelSize(430, 600),
+    };
+
     private void Place()
     {
-        var (width, height, minWidth, minHeight) = _mode switch
-        {
-            Mode.Crop => (940, 720, 620, 420),
-            Mode.Words => (680, 600, 440, 320),
-            Mode.Options => (470, 600, 420, 320),
-            _ => (430, 600, 360, 320),
-        };
-        (MinWidth, MinHeight) = (minWidth, minHeight);
-        if (Settings.Sizes.TryGetValue(_mode.ToString(), out var size))
-        {
-            (width, height) = (Math.Max(size.Width, minWidth), Math.Max(size.Height, minHeight));
-        }
-
+        var (width, height) = Wanted();
         Native.GetWindowRect(_handle, out var now);
         var (x, y) = _mode == Mode.Pick ? _home ?? _mouse
             : _moved.TryGetValue(_mode, out var m) ? m
@@ -696,6 +708,17 @@ public partial class PanelWindow : Window
         }
 
         var (area, scale) = Native.ScreenAt(x, y);
+
+        // これより小さくはできない大きさ。小さな画面では、画面に収まるほうを優先する
+        var (minWidth, minHeight) = _mode switch
+        {
+            Mode.Crop => (620, 420),
+            Mode.Words => (440, 320),
+            Mode.Options => (420, 320),
+            _ => (360, 320),
+        };
+        MinWidth = Math.Min(minWidth, area.Width / scale - 24);
+        MinHeight = Math.Min(minHeight, area.Height / scale - 24);
         int w = (int)Math.Round(width * scale), h = (int)Math.Round(height * scale);
         var rect = _mode switch
         {
@@ -713,12 +736,48 @@ public partial class PanelWindow : Window
         }
     }
 
+    /// <summary>
+    /// ヒントを自分で出す。標準のままだと、となりのボタンへ移っても前のヒントがしばらく残る。
+    /// 出すまでの待ち時間は標準のしくみに任せる。
+    /// </summary>
+    private void OnHint(object sender, ToolTipEventArgs e)
+    {
+        e.Handled = true;
+        if (e.Source is not FrameworkElement { ToolTip: string text } owner || !owner.IsMouseOver || (_hint is { } open && open.PlacementTarget == owner))
+        {
+            return;
+        }
+
+        CloseHint();
+        _hint = new ToolTip { Content = text, PlacementTarget = owner, Placement = PlacementMode.Mouse, IsOpen = true };
+        owner.MouseLeave += OnHintDone;
+        owner.PreviewMouseDown += OnHintDone;
+        owner.Unloaded += OnHintDone;
+    }
+
+    private void OnHintDone(object sender, RoutedEventArgs e) => CloseHint();
+
+    private void CloseHint()
+    {
+        if (_hint is not { } hint)
+        {
+            return;
+        }
+
+        _hint = null;
+        hint.IsOpen = false;
+        var owner = (FrameworkElement)hint.PlacementTarget;
+        owner.MouseLeave -= OnHintDone;
+        owner.PreviewMouseDown -= OnHintDone;
+        owner.Unloaded -= OnHintDone;
+    }
+
     /// <summary>ボタンや行のない所を押した。そのまま動かせばウィンドウが付いてくる。</summary>
     private void OnGrab(object sender, MouseButtonEventArgs e)
     {
         for (var o = e.OriginalSource as DependencyObject; o is Visual; o = VisualTreeHelper.GetParent(o))
         {
-            if (o is ButtonBase or TextBoxBase or System.Windows.Controls.ListBoxItem or System.Windows.Controls.Slider)
+            if (o is ButtonBase or TextBoxBase or ListBoxItem or Slider)
             {
                 return;
             }
