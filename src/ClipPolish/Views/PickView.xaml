@@ -21,7 +21,7 @@
       </Button>
       <ToggleButton x:Name="StayPin" DockPanel.Dock="Right" Style="{StaticResource StayPin}" Focusable="False" AutomationProperties.Name="ウィンドウを開いたままにする" />
       <Button x:Name="WaitButton" DockPanel.Dock="Right" Width="22" Style="{StaticResource IconButton}" Focusable="False" ToolTip="待ってから撮る" AutomationProperties.Name="待ってから撮る">
-        <l:Icon Kind="Down" Width="12" Height="12" />
+        <l:Icon Kind="Down" />
       </Button>
       <Button x:Name="CaptureButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Focusable="False" AutomationProperties.Name="画面を撮る">
         <l:Icon Kind="Camera" />

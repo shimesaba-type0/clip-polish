@@ -30,7 +30,7 @@ public sealed class Icon : FrameworkElement
         ["Trash"] = Parse("M4 7H20 M9 7V4H15V7 M6 7L7 20H17L18 7 M10 11V16 M14 11V16"),
         ["Gear"] = Parse("M4 7H13 M17 7H20 M4 17H7 M11 17H20 M15 4.5V9.5 M9 14.5V19.5"),
         ["Camera"] = Parse("M4 8H8L9.5 5.5H14.5L16 8H20V19H4Z M12 10A3.2 3.2 0 1 0 12 16.4A3.2 3.2 0 1 0 12 10"),
-        ["Down"] = Parse("M6 10L12 16L18 10"),
+        ["Down"] = Parse("M7 10L12 15L17 10"),
         ["Search"] = Parse("M10.5 4A6.5 6.5 0 1 0 10.5 17A6.5 6.5 0 1 0 10.5 4 M15.5 15.5L21 21"),
     };
 
@@ -59,7 +59,7 @@ public sealed class Icon : FrameworkElement
         set => SetValue(ForegroundProperty, value);
     }
 
-    protected override Size MeasureOverride(Size availableSize) => new(20, 20);
+    protected override Size MeasureOverride(Size availableSize) => new(Math.Min(20, availableSize.Width), Math.Min(20, availableSize.Height));
 
     protected override void OnRender(DrawingContext drawingContext)
     {
