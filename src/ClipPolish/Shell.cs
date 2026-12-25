@@ -19,6 +19,7 @@ internal sealed class Shell : IDisposable
     private readonly PinFile _pins;
     private readonly MessageWindow _window = new();
     private readonly RecentApps _recent = new();
+    private bool _capturing;
     private readonly ClipboardWriter _writer;
     private readonly ClipboardRecorder _recorder;
     private readonly Tray _tray;
@@ -119,8 +120,17 @@ internal sealed class Shell : IDisposable
 
     public async void Capture()
     {
+        // 起動を待っている間に押されたぶんは数えない
+        if (_capturing)
+        {
+            return;
+        }
+
+        _capturing = true;
         _panel.LeavePicture();
-        if (await ClipPolish.Capture.StartAsync(Settings) is { } problem)
+        var problem = await ClipPolish.Capture.StartAsync(Settings);
+        _capturing = false;
+        if (problem is not null)
         {
             // 通知は見落としやすいので、直す所をそのまま開く
             OpenPanel();
