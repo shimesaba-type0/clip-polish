@@ -14,6 +14,7 @@ internal sealed class Shell : IDisposable
     private const int OpenId = 1;
     private const int CaptureId = 2;
     private const int DelayedId = 3;
+    private const int CancelId = 4;
 
     private readonly string _settingsPath;
     private readonly PinFile _pins;
@@ -164,9 +165,19 @@ internal sealed class Shell : IDisposable
             var countdown = new CountdownWindow(seconds);
             _countdown = countdown;
             var ready = ClipPolish.Capture.PrepareAsync(Settings);
-            var finished = await countdown.RunAsync();
+            var wait = countdown.RunAsync();
+
+            // 残り秒数はフォーカスを取らないので、待っている間だけ Esc を預かる。使えなくても、ほかのやめ方は残る
+            if (_window.Register(CancelId, new Hotkey(HotkeyModifiers.None, 0x1B), () => _countdown?.Cancel()))
+            {
+                countdown.OfferEscape();
+            }
+
+            var finished = await wait;
             if (_countdown == countdown)
             {
+                // 撮影アプリも Esc を使うので、始める前に必ず返す
+                _window.Unregister(CancelId);
                 _countdown = null;
             }
 

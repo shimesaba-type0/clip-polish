@@ -48,6 +48,9 @@ public partial class CountdownWindow : Window
         return _done.Task;
     }
 
+    /// <summary>Esc でもやめられることを書く。</summary>
+    internal void OfferEscape() => HowToStop.Text = "Esc かクリックでやめる";
+
     internal void Cancel() => End(false);
 
     private void Count()

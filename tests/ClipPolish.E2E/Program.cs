@@ -599,6 +599,9 @@ internal static class Program
             Click((int)(r.X + r.Width / 2), (int)(r.Y + r.Height / 2));
         }
 
+        // 使っているアプリに Esc が届いた回数
+        var escapes = 0;
+        On(() => _plain.KeyDown += (_, e) => escapes += e.KeyCode == Keys.Escape ? 1 : 0);
         Focus(_plain);
         SetCursorPos(300, 60);
         Thread.Sleep(300);
@@ -621,8 +624,21 @@ internal static class Program
         Check("少し待ってから撮るキーも、同じアプリを呼ぶ", Taken() && clock.ElapsedMilliseconds >= 2900, $"{clock.ElapsedMilliseconds} ミリ秒 / {Read(log)}");
         Check("撮った画面に、残り秒数が写っていない", InPicture(before, at) < 0.01, $"{InPicture(before, at):0.000}");
 
+        Check("撮り始める前に、Esc を手放している", Read(log + ".esc") == "True", Read(log + ".esc"));
+        Press(Esc);
+        Check("撮った後の Esc は、使っているアプリに届く", Wait(() => escapes == 1, 1000), $"{escapes}");
+
         // 途中でやめる
         Forget();
+        Chord(Ctrl, Alt, Shift, 'P');
+        Check("残り秒数に、Esc でやめられると書いてある", Wait(() => Countdown() is var c && c != default && AutomationElement.FromHandle(c)
+            .FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "Esc かクリックでやめる")) is not null));
+        Press(Esc);
+        Check("待っている間に Esc を押すと、ほかのアプリが前でもやめる", Wait(() => Countdown() == default, 600) && GetForegroundWindow() == form);
+        Thread.Sleep(200);
+        Check("やめるための Esc は、使っているアプリに届かない", escapes == 1, $"{escapes}");
+        Press(Esc);
+        Check("やめた後の Esc は、使っているアプリに届く", Wait(() => escapes == 2, 1000), $"{escapes}");
         Chord(Ctrl, Alt, Shift, 'P');
         var shown = Wait(() => Countdown() != default);
         Chord(Ctrl, Alt, 'P');
@@ -817,6 +833,9 @@ internal static class Program
     private static int RunCamera(string[] args)
     {
         File.WriteAllText(args[1] + ".menu", MenuOpen().ToString());
+
+        // だれかが Esc を預かったままなら、登録できない
+        File.WriteAllText(args[1] + ".esc", RegisterHotKey(IntPtr.Zero, 1, 0, Esc).ToString());
         using (var screen = Screenshot())
         {
             screen.Save(args[1] + ".png", ImageFormat.Png);
@@ -1408,6 +1427,9 @@ internal static class Program
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr FindWindow(string? cls, string? title);
+
+    [DllImport("user32.dll")]
+    private static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint vk);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetWindowText(IntPtr hwnd, System.Text.StringBuilder text, int size);

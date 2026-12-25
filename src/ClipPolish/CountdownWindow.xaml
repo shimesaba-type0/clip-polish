@@ -8,7 +8,7 @@
   <Border Background="{DynamicResource Menu}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="14">
     <StackPanel VerticalAlignment="Center">
       <TextBlock x:Name="Digits" HorizontalAlignment="Center" FontSize="34" FontWeight="SemiBold" />
-      <TextBlock HorizontalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource Sub}" Text="クリックか撮影のキーでやめる" />
+      <TextBlock x:Name="HowToStop" HorizontalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource Sub}" Text="クリックか撮影のキーでやめる" />
     </StackPanel>
   </Border>
 </Window>
