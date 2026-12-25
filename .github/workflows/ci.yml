@@ -122,4 +122,13 @@ jobs:
         continue-on-error: true
         shell: powershell
         run: Set-DisplayResolution -Width 1600 -Height 900 -Force
-      - run: dotnet run --project tests/ClipPolish.E2E -c Release -- artifacts/app/clip-polish.exe artifacts/screens ${{ matrix.way }}
+      - run: dotnet run --project tests/ClipPolish.E2E -c Release -- artifacts/app/clip-polish.exe artifacts/screens ${{ matrix.way }} ${{ matrix.go }}
+      - name: スクショをログにも出す(試し)
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem artifacts/screens/29*.png | Select-Object -First 2 | ForEach-Object {
+            $b = [System.Drawing.Image]::FromFile($_.FullName); $m = New-Object IO.MemoryStream
+            $b.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); $b.Dispose()
+            Write-Output ("SHOT " + $_.BaseName + " " + [Convert]::ToBase64String($m.ToArray()))
+          }

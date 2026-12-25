@@ -25,6 +25,7 @@ internal static class Program
     private static bool _failed;
     private static string _exe = "";
     private static string _way = "";
+    private static string _go = "";
     private static string _out = "";
     private static string _data = "";
     private static Form _form = null!;
@@ -43,6 +44,7 @@ internal static class Program
         _exe = Path.GetFullPath(args[0]);
         _out = Path.GetFullPath(args[1]);
         _way = args.Length > 2 ? args[2] : "";
+        _go = args.Length > 3 ? args[3] : "";
         Directory.CreateDirectory(_out);
         _data = Directory.CreateTempSubdirectory("clip-polish-e2e").FullName;
         Application.EnableVisualStyles();
@@ -668,7 +670,7 @@ internal static class Program
         var bad = new List<string>();
         var late = 0;
         var stop = false;
-        for (var t = 0; t < Environment.ProcessorCount; t++)
+        for (var t = 0; t < Environment.ProcessorCount - (_go == "1" ? 1 : 0); t++)
         {
             new Thread(() => { while (!Volatile.Read(ref stop)) { Thread.SpinWait(1000); } }) { IsBackground = true, Priority = ThreadPriority.Normal }.Start();
         }
@@ -687,9 +689,11 @@ internal static class Program
             if (!Drawn())
             {
                 bad.Add(n.ToString());
-                Thread.Sleep(700);
-                late += Drawn() ? 0 : 1;
-                Shot($"29-blank-{n}");
+                if (!Wait(Drawn, 4000))
+                {
+                    late++;
+                    Shot($"29-blank-{n}");
+                }
             }
 
             Press(Esc);
@@ -697,7 +701,7 @@ internal static class Program
         }
 
         Volatile.Write(ref stop, true);
-        Note($"描画の試し {_way}: {n} 回開いて空 {bad.Count} 回 (後でも空 {late}) [{string.Join(",", bad)}]");
+        Note($"描画の試し {_way}/{_go}: {n} 回開いて空 {bad.Count} 回 (4秒待っても空 {late}) [{string.Join(",", bad)}]");
 
         // わざと消して、もう一度前に出したときに戻るか
         Chord(Ctrl, Alt, 'V');
