@@ -142,14 +142,7 @@ internal static class Program
 
     private static void RichText()
     {
-        const string rtf = @"{\rtf1\ansi plain {\b BOLD} text}";
-        Copy(() =>
-        {
-            var d = new DataObject();
-            d.SetData(DataFormats.Rtf, rtf);
-            d.SetData(DataFormats.UnicodeText, "plain BOLD text");
-            Clipboard.SetDataObject(d, copy: true);
-        });
+        CopyRich();
         Focus(_rich);
         Open();
         Shot("03-rich");
@@ -160,6 +153,32 @@ internal static class Program
         Chord(Shift, Enter);
         Check("Shift+Enter なら文字だけになる", Wait(() => On(() => _rich.Text).Contains("BOLD")) && !On(() => _rich.Rtf)!.Contains(@"\b "), On(() => _rich.Rtf)!);
         On(() => _rich.Clear());
+        Open();
+        ActsFit("書式付きの行のボタン");
+        var plain = Find("書式なしで貼る", ControlType.Button)!.Current.BoundingRectangle;
+        Click((int)(plain.X + plain.Width / 2), (int)(plain.Y + plain.Height / 2));
+        Check("「書式なし」を押すと文字だけになる", Wait(() => On(() => _rich.Text).Contains("BOLD")) && !On(() => _rich.Rtf)!.Contains(@"\b "), On(() => _rich.Rtf)!);
+        On(() => _rich.Clear());
+    }
+
+    private static void CopyRich() => Copy(() =>
+    {
+        var d = new DataObject();
+        d.SetData(DataFormats.Rtf, @"{\rtf1\ansi plain {\b BOLD} text}");
+        d.SetData(DataFormats.UnicodeText, "plain BOLD text");
+        Clipboard.SetDataObject(d, copy: true);
+    });
+
+    /// <summary>選んだ行のボタンが、どれもパネルからはみ出さず、重なってもいないことを確かめる。</summary>
+    private static void ActsFit(string name)
+    {
+        GetWindowRect(Panel(), out var r);
+        var acts = new[] { "貼る", "書式なしで貼る", "磨く", "ピン留め", "消す" }
+            .Select(n => Find(n, ControlType.Button)?.Current.BoundingRectangle ?? System.Windows.Rect.Empty).ToArray();
+        var fit = acts.All(b => !b.IsEmpty && b.Width > 20 && b.Left >= r.Left && b.Right <= r.Right && b.Bottom <= r.Bottom);
+        var apart = acts.All(a => acts.Count(b => a.Left < b.Right && b.Left < a.Right && a.Top < b.Bottom && b.Top < a.Bottom) == 1);
+        Check($"{name}がパネルに収まる", fit && apart, string.Join(" / ", acts));
+        Check($"{name}に Shift+Enter と書いてある", Find("Shift+Enter", ControlType.Text) is not null);
     }
 
     private static void ImageCrop()
@@ -574,6 +593,7 @@ internal static class Program
     /// <summary>端をドラッグして大きさを変える。</summary>
     private static void ResizeWindow()
     {
+        CopyRich();
         Focus(_plain);
         SetCursorPos(200, 60);
         Open();
@@ -606,6 +626,8 @@ internal static class Program
         Drag(c.X + c.W - 3, c.Y + 300, c.X + 60, c.Y + 300);
         var d = Now();
         Check("小さくしすぎない", d.W is >= 340 and <= 380 && d.H == c.H, $"{d}");
+        ActsFit("いちばん狭いときの、書式付きの行のボタン");
+        Shot("26-narrow");
 
         // 後のテストのために、元の大きさに戻す
         Drag(d.X + d.W - 3, d.Y + d.H - 3, d.X + a.W - 3, d.Y + a.H - 3);
