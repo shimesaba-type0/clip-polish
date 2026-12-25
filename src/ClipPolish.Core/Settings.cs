@@ -49,6 +49,16 @@ public sealed class Settings
     public string DelayedCaptureKey { get; set; } = "Ctrl+Alt+Shift+P";
     public int CaptureDelaySeconds { get; set; } = 3;
 
+    /// <summary>撮影のキーで呼ぶアプリ。</summary>
+    public CaptureApp CaptureWith { get; set; } = CaptureApp.SnippingTool;
+
+    /// <summary>flameshot.exe の場所。空なら、ふつう入っている場所から探す。</summary>
+    public string FlameshotPath { get; set; } = "";
+
+    /// <summary>「その他」で呼ぶ exe と引数。</summary>
+    public string CapturePath { get; set; } = "";
+    public string CaptureArguments { get; set; } = "";
+
     /// <summary>手で変えた大きさを、一覧や切り抜きなどの画面ごとに持つ。変えていない画面は入らない。</summary>
     public Dictionary<string, PanelSize> Sizes { get; set; } = [];
 
@@ -77,6 +87,10 @@ public sealed class Settings
         if (!Hotkey.TryParse(CaptureKey, out _)) CaptureKey = d.CaptureKey;
         if (!Hotkey.TryParse(DelayedCaptureKey, out _)) DelayedCaptureKey = d.DelayedCaptureKey;
         ExcludedApps ??= d.ExcludedApps;
+        if (!Enum.IsDefined(CaptureWith)) CaptureWith = d.CaptureWith;
+        FlameshotPath ??= "";
+        CapturePath ??= "";
+        CaptureArguments ??= "";
         Sizes = (Sizes ?? []).Where(s => s.Value is { Width: >= 200 and <= 10000, Height: >= 200 and <= 10000 }).ToDictionary();
     }
 }

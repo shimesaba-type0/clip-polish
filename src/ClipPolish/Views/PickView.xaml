@@ -113,7 +113,7 @@
                         </StackPanel>
                       </Button>
                       <StackPanel Margin="0,0,0,4" Orientation="Horizontal">
-                        <Button Tag="polish" AutomationProperties.Name="磨く" Margin="0,0,4,0" Focusable="False" Style="{StaticResource AltButton}" Visibility="{Binding PolishVisibility}">
+                        <Button Tag="polish" AutomationProperties.Name="磨く" Margin="0,0,4,0" VerticalAlignment="Center" Focusable="False" Style="{StaticResource AltButton}" Visibility="{Binding PolishVisibility}">
                           <StackPanel Orientation="Horizontal">
                             <TextBlock Text="磨く" />
                             <Border Style="{StaticResource KeyCap}"><TextBlock FontSize="11.5" Text="Tab" /></Border>

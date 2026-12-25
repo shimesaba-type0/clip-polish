@@ -35,6 +35,11 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args[0] == "--camera")
+        {
+            return RunCamera(args);
+        }
+
         if (args[0] == "--target")
         {
             return RunTarget();
@@ -60,6 +65,36 @@ internal static class Program
     {
         try
         {
+            // TRY-BEGIN
+            if (Environment.GetEnvironmentVariable("TRY_FLAMESHOT") is not null)
+            {
+                File.WriteAllText(Path.Combine(_data, "settings.json"), """{ "CaptureWith": "Flameshot" }""");
+                StartApp();
+                for (var n = 0; n < 2; n++)
+                {
+                    Focus(_plain);
+                    Chord(Ctrl, Alt, 'P');
+                    var up = Wait(() => Process.GetProcessesByName("flameshot").Length > 0, 8000);
+                    Note($"flameshot 起動 {up}: {string.Join(",", Process.GetProcessesByName("flameshot").Select(p => p.MainModule?.FileName))}");
+                    Thread.Sleep(5000);
+                    Drag(300, 300, 700, 600);
+                    Thread.Sleep(1500);
+                    Shot($"30-flameshot-{n}");
+                    Press(Enter);
+                    Thread.Sleep(3000);
+                    Shot($"31-after-{n}");
+                    Open();
+                    Note("履歴: " + string.Join("|", Texts()));
+                    Shot($"32-history-{n}");
+                    Press(Esc);
+                    Thread.Sleep(500);
+                    Note($"flameshot 残り {Process.GetProcessesByName("flameshot").Length}");
+                }
+
+                return;
+            }
+
+            // TRY-END
             var clock = Stopwatch.StartNew();
             StartApp();
             Note($"起動して受け付けるまで {clock.ElapsedMilliseconds} ミリ秒");
@@ -76,6 +111,7 @@ internal static class Program
             PinsSurvive();
             SecondLaunch();
             LongUse();
+            CaptureApps();
             MoveWindow();
             ResizeWindow();
             StayOpen();
@@ -173,7 +209,7 @@ internal static class Program
     private static void ActsFit(string name)
     {
         GetWindowRect(Panel(), out var r);
-        var acts = new[] { "貼る", "書式なしで貼る", "磨く", "ピン留め", "消す" }
+        var acts = new[] { "貼る", "書式なしで貼る", "磨く", "ピン留め (Alt+P)", "消す" }
             .Select(n => Find(n, ControlType.Button)?.Current.BoundingRectangle ?? System.Windows.Rect.Empty).ToArray();
         var fit = acts.All(b => !b.IsEmpty && b.Width > 20 && b.Left >= r.Left && b.Right <= r.Right && b.Bottom <= r.Bottom);
         var apart = acts.All(a => acts.Count(b => a.Left < b.Right && b.Left < a.Right && a.Top < b.Bottom && b.Top < a.Bottom) == 1);
@@ -529,6 +565,75 @@ internal static class Program
     {
         _app!.Refresh();
         return _app.PrivateMemorySize64 / 1024 / 1024;
+    }
+
+    /// <summary>撮影のキーで呼ぶアプリを設定で変える。撮影アプリの代わりは、このテストの exe が務める。</summary>
+    private static void CaptureApps()
+    {
+        var log = Path.Combine(_data, "camera log.txt");
+        void Set(string name, string value) => ((ValuePattern)Find(name, ControlType.Edit)!.GetCurrentPattern(ValuePattern.Pattern)).SetValue(value);
+        Focus(_plain);
+        SetCursorPos(300, 60);
+        Open();
+        Chord(Ctrl, Comma);
+        Thread.Sleep(400);
+        SelectChoice("Flameshot");
+        Check("Flameshot を選ぶと、見つからないことと場所を選ぶボタンが出る", Wait(() =>
+            Find("flameshot.exe が見つかりません。場所を選んでください。", ControlType.Text) is not null && Find("flameshot.exe を選ぶ", ControlType.Button) is not null));
+        SelectChoice("その他");
+        Set("撮影に使う exe の場所", "\"" + Environment.ProcessPath! + "\"");
+        Set("撮影に使う exe の引数", $"--camera \"{log}\" one \"two three\"");
+        Find("撮影に使う exe の引数", ControlType.Edit)!.SetFocus();
+        Thread.Sleep(200);
+        Shot("27-capture-app");
+        Press(Esc);
+        Thread.Sleep(200);
+        Press(Esc);
+        Wait(() => !Visible());
+
+        Chord(Ctrl, Alt, 'P');
+        Check("その他に選んだアプリを、書いた引数で呼ぶ", Wait(() => Read(log) == "one|two three", 10000), Read(log));
+        Open();
+        Check("そのアプリで撮った画像が履歴に入る", Wait(() => Find("321 × 123", null) is not null || Texts().Any(t => t.Contains("321 × 123"))), string.Join("|", Texts()));
+        Press(Esc);
+        Wait(() => !Visible());
+
+        File.Delete(log);
+        var clock = Stopwatch.StartNew();
+        Chord(Ctrl, Alt, Shift, 'P');
+        Check("少し待ってから撮るキーも、同じアプリを呼ぶ", Wait(() => Read(log) == "one|two three", 12000) && clock.ElapsedMilliseconds >= 2900, $"{clock.ElapsedMilliseconds} ミリ秒 / {Read(log)}");
+
+        Open();
+        Chord(Ctrl, Comma);
+        Thread.Sleep(400);
+        Set("撮影に使う exe の場所", @"C:\ない\camera.exe");
+        Press(Esc);
+        Thread.Sleep(200);
+        Press(Esc);
+        Wait(() => !Visible());
+        Chord(Ctrl, Alt, 'P');
+        const string missing = "撮影に使うアプリの exe が見つかりません。選び直してください";
+        Check("呼べないときは、選び直す所を開いて知らせる", Wait(() => Visible() && Find(missing, ControlType.Text) is not null && Find("撮影に使う exe の場所", ControlType.Edit) is { } box && !box.Current.IsOffscreen));
+        Shot("28-capture-missing");
+        SelectChoice("Snipping Tool");
+        Thread.Sleep(200);
+        Press(Esc);
+        Thread.Sleep(200);
+        Press(Esc);
+        Check("設定から戻って閉じられる", Wait(() => !Visible()));
+    }
+
+    private static List<string> Texts() => [.. AutomationElement.FromHandle(Panel())
+        .FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text))
+        .Cast<AutomationElement>().Select(e => e.Current.Name)];
+
+    /// <summary>撮影アプリの代わり。画像をクリップボードに入れて、受け取った引数を書き残す。</summary>
+    private static int RunCamera(string[] args)
+    {
+        using var image = Sample(321, 123);
+        Clipboard.SetDataObject(new DataObject(DataFormats.Bitmap, image), copy: true);
+        File.WriteAllText(args[1], string.Join("|", args.Skip(2)));
+        return 0;
     }
 
     /// <summary>何もない所と、空の検索欄をつかんで動かす。</summary>

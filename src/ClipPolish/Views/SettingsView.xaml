@@ -56,6 +56,25 @@
         </Grid>
         <TextBlock Style="{StaticResource Note}" Text="欄を選んで、使いたいキーを押すと変わります。" />
 
+        <TextBlock x:Name="CaptureHead" Style="{StaticResource Head}" Text="撮影に使うアプリ" />
+        <WrapPanel x:Name="CaptureChoices" />
+        <DockPanel x:Name="FlameshotPart" Margin="0,2,0,0">
+          <Button x:Name="FlameshotButton" DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Top" Content="選ぶ" Style="{StaticResource AltButton}" AutomationProperties.Name="flameshot.exe を選ぶ" />
+          <TextBlock x:Name="FlameshotNote" VerticalAlignment="Center" Style="{StaticResource Note}" />
+        </DockPanel>
+        <StackPanel x:Name="OtherPart" Margin="0,2,0,0">
+          <DockPanel>
+            <Button x:Name="OtherButton" DockPanel.Dock="Right" Margin="8,0,0,0" Content="選ぶ" Style="{StaticResource AltButton}" AutomationProperties.Name="撮影に使う exe を選ぶ" />
+            <TextBox x:Name="OtherPathBox" Style="{StaticResource Input}" AutomationProperties.Name="撮影に使う exe の場所" />
+          </DockPanel>
+          <TextBlock x:Name="OtherNote" Margin="0,4,0,0" Style="{StaticResource Note}" />
+          <DockPanel Margin="0,8,0,4">
+            <TextBlock Margin="0,0,12,0" VerticalAlignment="Center" Text="引数" />
+            <TextBox x:Name="OtherArgumentsBox" Style="{StaticResource Input}" AutomationProperties.Name="撮影に使う exe の引数" />
+          </DockPanel>
+          <TextBlock Style="{StaticResource Note}" Text="引数は、なければ空のままにします。撮った画像をクリップボードに入れるアプリなら、履歴に載ります。" />
+        </StackPanel>
+
         <TextBlock Style="{StaticResource Head}" Text="パネルを出す場所" />
         <WrapPanel x:Name="PlaceChoices" />
         <TextBlock Style="{StaticResource Note}" Text="入力位置がわからないアプリでは、マウスのそばに出します。" />

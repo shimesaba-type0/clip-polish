@@ -214,6 +214,14 @@ public partial class PanelWindow : Window
         Pick.ShowStay(on);
     }
 
+    /// <summary>撮影のアプリを呼べなかったときに、選び直す所を見せる。</summary>
+    internal void ShowCaptureSettings(string problem)
+    {
+        ShowSettings();
+        Options.ShowCaptureApp();
+        Toast(problem);
+    }
+
     /// <summary>今の画面を撮る前に、写り込まないようにする。</summary>
     internal void LeavePicture()
     {

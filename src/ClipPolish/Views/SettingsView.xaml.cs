@@ -4,7 +4,9 @@ using System.Security;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using ClipPolish.Core;
+using Microsoft.Win32;
 
 namespace ClipPolish.Views;
 
@@ -33,6 +35,19 @@ public partial class SettingsView : UserControl
         Setup(CaptureKeyBox, s => s.CaptureKey, (s, v) => s.CaptureKey = v);
         Setup(DelayedKeyBox, s => s.DelayedCaptureKey, (s, v) => s.DelayedCaptureKey = v);
         Choices(KeepChoices, [(KeepFor.UntilPowerOff, "電源を切るまで"), (KeepFor.EightHours, "8時間"), (KeepFor.FourHours, "4時間"), (KeepFor.TwoHours, "2時間")], (s, v) => s.Keep = v);
+        Choices(CaptureChoices, [(CaptureApp.SnippingTool, "Snipping Tool"), (CaptureApp.Flameshot, "Flameshot"), (CaptureApp.Other, "その他")], (s, v) =>
+        {
+            s.CaptureWith = v;
+            UpdateCaptureApp();
+        });
+        FlameshotButton.Click += (_, _) => Browse(path => _panel.Settings.FlameshotPath = path);
+        OtherButton.Click += (_, _) => Browse(path => _panel.Settings.CapturePath = path);
+        OtherPathBox.TextChanged += (_, _) => Change(s =>
+        {
+            s.CapturePath = OtherPathBox.Text;
+            UpdateCaptureApp();
+        });
+        OtherArgumentsBox.TextChanged += (_, _) => Change(s => s.CaptureArguments = OtherArgumentsBox.Text);
         Choices(PlaceChoices, [(PanelPlace.Mouse, "マウスのそば"), (PanelPlace.Caret, "入力位置のそば")], (s, v) => s.Place = v);
         Choices(LookChoices, [(Look.Auto, "Windows に合わせる"), (Look.Light, "明るい"), (Look.Dark, "暗い")], (s, v) => s.Look = v);
         VersionText.Text = $"clip polish {Assembly.GetExecutingAssembly().GetName().Version}　このアプリは通信をしません。";
@@ -52,6 +67,10 @@ public partial class SettingsView : UserControl
         OpenKeyBox.Text = s.OpenKey;
         CaptureKeyBox.Text = s.CaptureKey;
         DelayedKeyBox.Text = s.DelayedCaptureKey;
+        Check(CaptureChoices, s.CaptureWith);
+        OtherPathBox.Text = s.CapturePath;
+        OtherArgumentsBox.Text = s.CaptureArguments;
+        UpdateCaptureApp();
         DelayedLabel.Text = $"{s.CaptureDelaySeconds}秒待って撮る";
         GlassSlider.Value = s.Glass;
         GlassSlider.IsEnabled = glassWorks;
@@ -63,6 +82,13 @@ public partial class SettingsView : UserControl
         Focus();
     }
 
+    /// <summary>撮影に使うアプリを選ぶ所まで送る。</summary>
+    internal void ShowCaptureApp() => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+    {
+        OtherPart.BringIntoView();
+        CaptureHead.BringIntoView();
+    });
+
     /// <returns>このキーを使ったら true。</returns>
     internal bool OnKey(Key key)
     {
@@ -73,6 +99,30 @@ public partial class SettingsView : UserControl
 
         _panel.BackToPick();
         return true;
+    }
+
+    /// <summary>選んだアプリに要る欄だけを出し、見つかっているかを書く。</summary>
+    private void UpdateCaptureApp()
+    {
+        var s = _panel.Settings;
+        var found = s.CaptureWith == CaptureApp.SnippingTool ? null : Capture.Command(s);
+        FlameshotPart.Visibility = s.CaptureWith == CaptureApp.Flameshot ? Visibility.Visible : Visibility.Collapsed;
+        OtherPart.Visibility = s.CaptureWith == CaptureApp.Other ? Visibility.Visible : Visibility.Collapsed;
+        FlameshotNote.Text = found is null ? "flameshot.exe が見つかりません。場所を選んでください。" : $"{found.Exe} を使います。";
+        OtherNote.Text = s.CapturePath.Trim().Length == 0 ? "使う exe を選んでください。"
+            : found is null ? "この場所に exe がありません。" : "";
+        OtherNote.Visibility = OtherNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Browse(Action<string> set)
+    {
+        var dialog = new OpenFileDialog { Title = "撮影に使うアプリを選ぶ", Filter = "アプリ (*.exe)|*.exe" };
+        if (dialog.ShowDialog(_panel) == true)
+        {
+            Change(_ => set(dialog.FileName));
+            OtherPathBox.Text = _panel.Settings.CapturePath;
+            UpdateCaptureApp();
+        }
     }
 
     private static void Check<T>(Panel panel, T value)

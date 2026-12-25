@@ -120,9 +120,11 @@ internal sealed class Shell : IDisposable
     public void Capture()
     {
         _panel.LeavePicture();
-        if (!ClipPolish.Capture.Start())
+        if (ClipPolish.Capture.Start(Settings) is { } problem)
         {
-            Say("Snipping Tool を開けませんでした。");
+            // 通知は見落としやすいので、直す所をそのまま開く
+            OpenPanel();
+            _panel.ShowCaptureSettings(problem);
         }
     }
 
