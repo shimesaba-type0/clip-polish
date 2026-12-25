@@ -1177,7 +1177,14 @@ internal static class Program
         var b = Now();
         Check("右下の角をドラッグすると大きくなる", Near(b.W, a.W + 90) && Near(b.H, a.H + 50) && (a.X, a.Y) == (b.X, b.Y), $"{a} → {b}");
         Shot("25-resized");
-        foreach (var (button, hint) in new[] { ("貼る", "貼る (Enter)"), ("書式なしで貼る", "書式なしで貼る (Shift+Enter)"), ("磨く", "磨く (Tab)") })
+        foreach (var (button, hint) in new[] { 
+        {
+            ("貼る", "貼る (Enter)\nそのまま貼り付ける"),
+            ("書式なしで貼る", "書式なしで貼る (Shift+Enter)\n色や太字を外し、文字だけ貼る"),
+            ("磨く", "磨く (Tab)\n貼る前に手直しする"),
+            ("ピン留め (Alt+P)", "ピン留め (Alt+P)\nいつも上に置き、電源を切っても残す"),
+            ("消す", "消す (Delete)\n一覧から消す。すぐなら元に戻せる"),
+        })
         {
             HintAfterOneSecond(button, button, Find(button, ControlType.Button)!.Current.BoundingRectangle, hint);
         }
