@@ -68,16 +68,6 @@ jobs:
           name: screens
           path: artifacts/screens
           retention-days: 7
-      - name: スクショをログにも出す
-        if: always()
-        shell: powershell
-        run: |
-          Add-Type -AssemblyName System.Drawing
-          Get-ChildItem artifacts/screens/2*.png | ForEach-Object {
-            $b = [System.Drawing.Image]::FromFile($_.FullName); $m = New-Object IO.MemoryStream
-            $b.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); $b.Dispose()
-            Write-Output ("SHOT " + $_.BaseName + " " + [Convert]::ToBase64String($m.ToArray()))
-          }
       - name: ハッシュを付ける
         shell: pwsh
         run: |
@@ -93,42 +83,3 @@ jobs:
           name: clip-polish-${{ steps.ver.outputs.version }}-win-x64
           path: artifacts/app
           retention-days: 30
-
-  paint-trial: # 一時的
-    runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        way: ["0", "2"]
-        go: [1, 2]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: global.json
-      - name: 版を決める
-        id: ver
-        shell: pwsh
-        run: |
-          # Directory.Build.props の3桁 + 実行番号。例: 0.1.0.12
-          $base = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
-          if ($base -notmatch '^\d+\.\d+\.\d+$') { Write-Error "Directory.Build.props の Version は 0.1.0 のような3桁にしてください: $base"; exit 1 }
-          $ver = "$base.${{ github.run_number }}"
-          "このビルドの版: $ver"
-          "version=$ver" >> $env:GITHUB_OUTPUT
-      - name: exe を作る
-        run: dotnet publish src/ClipPolish -c Release -p:Version=${{ steps.ver.outputs.version }} -o artifacts/app
-      - name: 画面を広くする
-        continue-on-error: true
-        shell: powershell
-        run: Set-DisplayResolution -Width 1600 -Height 900 -Force
-      - run: dotnet run --project tests/ClipPolish.E2E -c Release -- artifacts/app/clip-polish.exe artifacts/screens ${{ matrix.way }} ${{ matrix.go }}
-      - name: スクショをログにも出す(試し)
-        shell: powershell
-        run: |
-          Add-Type -AssemblyName System.Drawing
-          Get-ChildItem artifacts/screens/29*.png | Select-Object -First 2 | ForEach-Object {
-            $b = [System.Drawing.Image]::FromFile($_.FullName); $m = New-Object IO.MemoryStream
-            $b.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); $b.Dispose()
-            Write-Output ("SHOT " + $_.BaseName + " " + [Convert]::ToBase64String($m.ToArray()))
-          }
