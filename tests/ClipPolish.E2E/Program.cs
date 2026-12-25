@@ -1177,7 +1177,7 @@ internal static class Program
         var b = Now();
         Check("右下の角をドラッグすると大きくなる", Near(b.W, a.W + 90) && Near(b.H, a.H + 50) && (a.X, a.Y) == (b.X, b.Y), $"{a} → {b}");
         Shot("25-resized");
-        foreach (var (button, hint) in new[] { 
+        foreach (var (button, hint) in new[]
         {
             ("貼る", "貼る (Enter)\nそのまま貼り付ける"),
             ("書式なしで貼る", "書式なしで貼る (Shift+Enter)\n色や太字を外し、文字だけ貼る"),
