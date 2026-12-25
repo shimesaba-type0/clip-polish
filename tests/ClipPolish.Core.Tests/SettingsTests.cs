@@ -48,6 +48,7 @@ public class SettingsTests
         Assert.Equal(Settings.GlassMax, s.Glass);
         Assert.Equal("Ctrl+Alt+V", s.OpenKey);
         Assert.Equal(1, s.CaptureDelaySeconds);
+        Assert.Equal(30, Settings.Parse("""{ "CaptureDelaySeconds": 99 }""").CaptureDelaySeconds);
         Assert.Equal(KeepFor.UntilPowerOff, s.Keep);
         Assert.Contains("KeePassXC", s.ExcludedApps);
     }

@@ -713,7 +713,7 @@ internal static class Program
         Open();
         Chord(Ctrl, Comma);
         Thread.Sleep(400);
-        Check("範囲の外の秒数は受け取らない", Delay() == "1", Delay());
+        Check("大きすぎる秒数は30秒にする", Delay() == "30", Delay());
         Set("撮るまで待つ秒数", "3");
 
         // 呼べないとき
@@ -824,7 +824,10 @@ internal static class Program
 
         using var image = Sample(321, 123);
         Clipboard.SetDataObject(new DataObject(DataFormats.Bitmap, image), copy: true);
-        File.WriteAllText(args[1], string.Join("|", args.Skip(2)));
+
+        // 書きかけを読まれないよう、書き終えてから名前を付ける
+        File.WriteAllText(args[1] + ".part", string.Join("|", args.Skip(2)));
+        File.Move(args[1] + ".part", args[1], overwrite: true);
         return 0;
     }
 

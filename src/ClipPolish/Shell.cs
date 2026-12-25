@@ -163,6 +163,7 @@ internal sealed class Shell : IDisposable
         {
             var countdown = new CountdownWindow(seconds);
             _countdown = countdown;
+            var ready = ClipPolish.Capture.PrepareAsync(Settings);
             var finished = await countdown.RunAsync();
             if (_countdown == countdown)
             {
@@ -174,6 +175,8 @@ internal sealed class Shell : IDisposable
                 return;
             }
 
+            _capturing = true;
+            await ready;
             leaving = true;
         }
 

@@ -36,10 +36,9 @@ public partial class SettingsView : UserControl
         Setup(DelayedKeyBox, s => s.DelayedCaptureKey, (s, v) => s.DelayedCaptureKey = v);
         DelayBox.TextChanged += (_, _) => Change(s =>
         {
-            // 打ちかけや範囲の外は受け取らない
-            if (int.TryParse(DelayBox.Text, out var seconds) && seconds is >= 1 and <= 30)
+            if (int.TryParse(DelayBox.Text, out var seconds))
             {
-                s.CaptureDelaySeconds = seconds;
+                s.CaptureDelaySeconds = Math.Clamp(seconds, 1, 30);
             }
         });
         DelayBox.LostKeyboardFocus += (_, _) => DelayBox.Text = _panel.Settings.CaptureDelaySeconds.ToString();

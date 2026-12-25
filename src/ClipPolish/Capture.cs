@@ -32,11 +32,7 @@ internal static class Capture
 
         try
         {
-            if (Path.GetFileName(start.FileName).Equals("flameshot.exe", StringComparison.OrdinalIgnoreCase))
-            {
-                await KeepFlameshotRunning(start.FileName);
-            }
-
+            await KeepFlameshotRunning(start.FileName);
             Process.Start(start)?.Dispose();
             return null;
         }
@@ -48,6 +44,22 @@ internal static class Capture
                 CaptureApp.Flameshot => "Flameshot を起動できませんでした",
                 _ => $"{Path.GetFileName(start.FileName)} を起動できませんでした",
             };
+        }
+    }
+
+    /// <summary>待っている間に済ませておけることをする。うまくいかなければ、撮るときに知らせる。</summary>
+    public static async Task PrepareAsync(Settings settings)
+    {
+        try
+        {
+            if (settings.CaptureWith != CaptureApp.SnippingTool && Command(settings) is { } command)
+            {
+                await KeepFlameshotRunning(command.Exe);
+            }
+        }
+        catch (Exception e) when (e is Win32Exception or InvalidOperationException)
+        {
+            // 同じ失敗が、撮るときにも起きる
         }
     }
 
@@ -67,6 +79,11 @@ internal static class Capture
     /// </summary>
     private static async Task KeepFlameshotRunning(string exe)
     {
+        if (!Path.GetFileName(exe).Equals("flameshot.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
         var running = Process.GetProcessesByName("flameshot");
         Array.ForEach(running, p => p.Dispose());
         if (running.Length > 0)
