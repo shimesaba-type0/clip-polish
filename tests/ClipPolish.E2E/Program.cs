@@ -779,21 +779,27 @@ internal static class Program
         SetCursorPos(x, y);
         var clock = Stopwatch.StartNew();
         Thread.Sleep(600);
-        var early = HintShown();
+        var early = HintWindows();
         var later = Wait(HintShown);
         var text = Find(button, ControlType.Button)!.Current.HelpText;
-        Check($"{name}のヒントは、すぐには出ず1秒ほどで出る ({clock.ElapsedMilliseconds} ミリ秒)", !early && later && text == expected, $"0.6秒: {early} / その後: {later} / {text}");
+        Check($"{name}のヒントは、すぐには出ず1秒ほどで出る ({clock.ElapsedMilliseconds} ミリ秒)", early.Length == 0 && later && text == expected, $"0.6秒: {early} / その後: {HintWindows()} / {text}");
     }
 
     /// <summary>ヒントが出ているか。パネルとは別の、小さな窓として出る。</summary>
-    private static bool HintShown()
+    private static bool HintShown() => HintWindows().Length > 0;
+
+    private static string HintWindows()
     {
-        var shown = false;
+        var shown = "";
         EnumWindows((hwnd, _) =>
         {
             GetWindowThreadProcessId(hwnd, out var pid);
             GetWindowRect(hwnd, out var r);
-            shown |= pid == _app!.Id && hwnd != Panel() && IsWindowVisible(hwnd) && r.Right - r.Left > 40 && r.Bottom - r.Top is > 10 and < 80;
+            if (pid == _app!.Id && hwnd != Panel() && IsWindowVisible(hwnd) && r.Right - r.Left > 40 && r.Bottom - r.Top is > 10 and < 80)
+            {
+                shown += $"[{r.Left}, {r.Top}, {r.Right}, {r.Bottom}]";
+            }
+
             return true;
         }, IntPtr.Zero);
         return shown;

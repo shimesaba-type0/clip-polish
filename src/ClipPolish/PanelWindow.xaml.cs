@@ -47,6 +47,11 @@ public partial class PanelWindow : Window
     /// <summary>いま出ているヒント。</summary>
     private ToolTip? _hint;
 
+    /// <summary>ポインタが乗っている、ヒントを持つボタン。</summary>
+    private FrameworkElement? _hintOwner;
+
+    private readonly DispatcherTimer _hintTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+
     /// <summary>手で大きさを変え始める前の大きさ。</summary>
     private PanelSize _sizeBefore = new(0, 0);
 
@@ -94,8 +99,12 @@ public partial class PanelWindow : Window
             HideToast();
             undo?.Invoke();
         };
-        AddHandler(ToolTipService.ToolTipOpeningEvent, new ToolTipEventHandler(OnHint));
-        IsVisibleChanged += (_, _) => CloseHint();
+        AddHandler(ToolTipService.ToolTipOpeningEvent, new ToolTipEventHandler((_, e) => e.Handled = true));
+        _hintTimer.Tick += (_, _) => ShowHint();
+        PreviewMouseMove += (_, e) => WatchHint(e.OriginalSource as DependencyObject);
+        MouseLeave += (_, _) => WatchHint(null);
+        PreviewMouseDown += (_, _) => CloseHint();
+        IsVisibleChanged += (_, _) => WatchHint(null);
         Glass.MouseLeftButtonDown += OnGrab;
         Glass.PreviewMouseMove += OnGrabMove;
         Glass.PreviewMouseLeftButtonUp += (_, _) => EndGrab();
@@ -737,39 +746,46 @@ public partial class PanelWindow : Window
     }
 
     /// <summary>
-    /// ヒントを自分で出す。標準のままだと、となりのボタンへ移っても前のヒントがしばらく残る。
-    /// 出すまでの待ち時間は標準のしくみに任せる。
+    /// ヒントを自分で出す。標準のままだと、となりのボタンへ移ったときに前のヒントが残ったり、
+    /// 次のヒントがすぐ出たりする。どのボタンでも、乗ってから1秒たつまで出さない。
     /// </summary>
-    private void OnHint(object sender, ToolTipEventArgs e)
+    private void WatchHint(DependencyObject? over)
     {
-        e.Handled = true;
-        if (e.Source is not FrameworkElement { ToolTip: string text } owner || !owner.IsMouseOver || (_hint is { } open && open.PlacementTarget == owner))
+        while (over is not null and not FrameworkElement { ToolTip: string })
+        {
+            over = over is Visual ? VisualTreeHelper.GetParent(over) : LogicalTreeHelper.GetParent(over);
+        }
+
+        if (over == _hintOwner)
         {
             return;
         }
 
         CloseHint();
-        _hint = new ToolTip { Content = text, PlacementTarget = owner, Placement = PlacementMode.Mouse, IsOpen = true };
-        owner.MouseLeave += OnHintDone;
-        owner.PreviewMouseDown += OnHintDone;
-        owner.Unloaded += OnHintDone;
+        _hintOwner = (FrameworkElement?)over;
+        if (_hintOwner is not null)
+        {
+            _hintTimer.Start();
+        }
     }
 
-    private void OnHintDone(object sender, RoutedEventArgs e) => CloseHint();
+    private void ShowHint()
+    {
+        CloseHint();
+        if (_hintOwner is { IsVisible: true, IsMouseOver: true, ToolTip: string text } owner)
+        {
+            _hint = new ToolTip { Content = text, PlacementTarget = owner, Placement = PlacementMode.Mouse, IsOpen = true };
+        }
+    }
 
     private void CloseHint()
     {
-        if (_hint is not { } hint)
+        _hintTimer.Stop();
+        if (_hint is not null)
         {
-            return;
+            _hint.IsOpen = false;
+            _hint = null;
         }
-
-        _hint = null;
-        hint.IsOpen = false;
-        var owner = (FrameworkElement)hint.PlacementTarget;
-        owner.MouseLeave -= OnHintDone;
-        owner.PreviewMouseDown -= OnHintDone;
-        owner.Unloaded -= OnHintDone;
     }
 
     /// <summary>ボタンや行のない所を押した。そのまま動かせばウィンドウが付いてくる。</summary>
