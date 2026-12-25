@@ -69,6 +69,10 @@ public partial class PanelWindow : Window
 
     private readonly DispatcherTimer _pictureTimer = new() { Interval = TimeSpan.FromSeconds(30) };
 
+    // 標準のヒントは出さない。代わりは WatchHint。このイベントは親へ伝わらないので、部品ごとに受ける
+    static PanelWindow() => EventManager.RegisterClassHandler(
+        typeof(FrameworkElement), ToolTipService.ToolTipOpeningEvent, new ToolTipEventHandler((_, e) => e.Handled = true));
+
     internal PanelWindow(Shell shell)
     {
         Shell = shell;
@@ -99,7 +103,6 @@ public partial class PanelWindow : Window
             HideToast();
             undo?.Invoke();
         };
-        AddHandler(ToolTipService.ToolTipOpeningEvent, new ToolTipEventHandler((_, e) => e.Handled = true));
         _hintTimer.Tick += (_, _) => ShowHint();
         PreviewMouseMove += (_, e) => WatchHint(e.OriginalSource as DependencyObject);
         MouseLeave += (_, _) => WatchHint(null);
