@@ -515,6 +515,9 @@ internal static class Program
         Chord(Alt, 'V');
         Chord(Alt, 'V');
         Edited("選んだ文字が、変数の初めの値になる。2回押しても重ならない", "{{変数1:本社}}の点検は 10時 から");
+        var toast = Find("ここはもう変数です。名前を打ち直せます", ControlType.Text)?.Current.BoundingRectangle ?? System.Windows.Rect.Empty;
+        var keep = Find("定型文に保存", ControlType.Button)!.Current.BoundingRectangle;
+        Check("通知が、次に押すボタンに重ならない", !toast.IsEmpty && !toast.IntersectsWith(keep), $"{toast} / {keep}");
         Press('P');
         Press('L');
         Edited("続けて名前を打てる", "{{pl:本社}}の点検は 10時 から");

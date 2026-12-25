@@ -805,6 +805,9 @@ public partial class PanelWindow : Window
         }
 
         _mode = mode;
+
+        // 文字を磨く画面は下に道具が並ぶので、通知は上に出す
+        ToastBox.VerticalAlignment = mode == Mode.Words ? VerticalAlignment.Top : VerticalAlignment.Bottom;
         Pick.Visibility = Show(Mode.Pick);
         Crop.Visibility = Show(Mode.Crop);
         Words.Visibility = Show(Mode.Words);
