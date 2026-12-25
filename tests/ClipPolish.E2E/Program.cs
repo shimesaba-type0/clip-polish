@@ -24,8 +24,6 @@ internal static class Program
     private static readonly List<string> Results = [];
     private static bool _failed;
     private static string _exe = "";
-    private static string _way = "";
-    private static string _go = "";
     private static string _out = "";
     private static string _data = "";
     private static Form _form = null!;
@@ -43,8 +41,6 @@ internal static class Program
 
         _exe = Path.GetFullPath(args[0]);
         _out = Path.GetFullPath(args[1]);
-        _way = args.Length > 2 ? args[2] : "";
-        _go = args.Length > 3 ? args[3] : "";
         Directory.CreateDirectory(_out);
         _data = Directory.CreateTempSubdirectory("clip-polish-e2e").FullName;
         Application.EnableVisualStyles();
@@ -64,15 +60,8 @@ internal static class Program
         try
         {
             var clock = Stopwatch.StartNew();
-            Environment.SetEnvironmentVariable("CLIP_POLISH_TRY", _way.Length > 0 ? _way : null);
             StartApp();
             Note($"起動して受け付けるまで {clock.ElapsedMilliseconds} ミリ秒");
-            if (_way.Length > 0)
-            {
-                PaintTrial();
-                return;
-            }
-
             Text();
             RichText();
             ImageCrop();
@@ -587,6 +576,18 @@ internal static class Program
             GetWindowRect(Panel(), out var after);
             Check("開いたまま: 場所が変わらない", (before.Left, before.Top, before.Right, before.Bottom) == (after.Left, after.Top, after.Right, after.Bottom), $"({before.Left}, {before.Top}) → ({after.Left}, {after.Top})");
 
+            // 描いたものが消えても、パネルに移れば描き直される
+            using (var g = Graphics.FromHwnd(Panel()))
+            {
+                g.FillRectangle(Brushes.Gray, 0, 0, before.Right - before.Left, before.Bottom - before.Top);
+            }
+
+            var erased = Wait(() => !Drawn());
+            Chord(Ctrl, Alt, 'V');
+            Check("開いたまま: 中身が消えても描き直される", erased && Wait(Drawn), $"消せた: {erased}");
+            Press(Esc);
+            Wait(() => GetForegroundWindow() == On(() => _form.Handle));
+
             // 言葉で絞ったまま置いておいても、新しいコピーは隠れない
             Chord(Ctrl, Alt, 'V');
             Wait(() => GetForegroundWindow() == Panel());
@@ -664,64 +665,6 @@ internal static class Program
         return colors.Count > 12;
     }
 
-    // TRY-BEGIN
-    private static void PaintTrial()
-    {
-        var bad = new List<string>();
-        var late = 0;
-        var stop = false;
-        for (var t = 0; t < Environment.ProcessorCount - (_go == "1" ? 1 : 0); t++)
-        {
-            new Thread(() => { while (!Volatile.Read(ref stop)) { Thread.SpinWait(1000); } }) { IsBackground = true, Priority = ThreadPriority.Normal }.Start();
-        }
-
-        var random = new Random(1);
-        var clock = Stopwatch.StartNew();
-        var n = 0;
-        for (; clock.Elapsed.TotalSeconds < 75; n++)
-        {
-            Copy(() => Clipboard.SetText("paint " + n));
-            Focus(_plain);
-            SetCursorPos(random.Next(40, 1100), random.Next(40, 250));
-            Chord(Ctrl, Alt, 'V');
-            Wait(Visible);
-            Thread.Sleep(250);
-            if (!Drawn())
-            {
-                bad.Add(n.ToString());
-                if (!Wait(Drawn, 4000))
-                {
-                    late++;
-                    Shot($"29-blank-{n}");
-                }
-            }
-
-            Press(Esc);
-            Wait(() => !Visible());
-        }
-
-        Volatile.Write(ref stop, true);
-        Note($"描画の試し {_way}/{_go}: {n} 回開いて空 {bad.Count} 回 (4秒待っても空 {late}) [{string.Join(",", bad)}]");
-
-        // わざと消して、もう一度前に出したときに戻るか
-        Chord(Ctrl, Alt, 'V');
-        Wait(Visible);
-        Thread.Sleep(500);
-        GetWindowRect(Panel(), out var r);
-        using (var g = Graphics.FromHwnd(Panel()))
-        {
-            g.FillRectangle(Brushes.Gray, 0, 0, r.Right - r.Left, r.Bottom - r.Top);
-        }
-
-        Thread.Sleep(200);
-        var erased = !Drawn();
-        RedrawWindow(Panel(), IntPtr.Zero, IntPtr.Zero, 1);
-        Thread.Sleep(300);
-        Note($"描画の試し {_way}: 消せた {erased}、描き直しで戻った {Drawn()}");
-        Shot("28-redraw");
-    }
-
-    // TRY-END
     private static Process Launch()
     {
         var start = new ProcessStartInfo(_exe) { UseShellExecute = false };
@@ -954,9 +897,6 @@ internal static class Program
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr FindWindow(string? cls, string title);
-
-    [DllImport("user32.dll")]
-    private static extern bool RedrawWindow(IntPtr hwnd, IntPtr rect, IntPtr region, uint flags);
 
     [DllImport("user32.dll")]
     private static extern bool GetWindowDisplayAffinity(IntPtr hwnd, out uint affinity);

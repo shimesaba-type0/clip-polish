@@ -43,8 +43,6 @@ public partial class PanelWindow : Window
     /// <summary>貼っている途中。キーを受け付けない。</summary>
     private bool _pasting;
 
-    private static readonly string Try = Environment.GetEnvironmentVariable("CLIP_POLISH_TRY") ?? "2";
-
     /// <summary>貼っても、ほかの窓に移っても閉じない。</summary>
     private bool _stay;
 
@@ -409,6 +407,10 @@ public partial class PanelWindow : Window
         {
             HidePanel();
         }
+        else if (IsVisible)
+        {
+            Repaint();
+        }
     }
 
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
@@ -556,10 +558,9 @@ public partial class PanelWindow : Window
             Place();
             Show();
             Place();
-            Repaint();
-
         }
 
+        Repaint();
         Activate();
         Native.SetForegroundWindow(_handle);
         switch (_mode)
@@ -577,16 +578,11 @@ public partial class PanelWindow : Window
     }
 
     /// <summary>
-    /// 全体を描き直させる。出した直後の絵が画面に届かず、後から変わった所だけが描かれることが
-    /// まれにあるので、出したすぐ後と、少し後の2回行う。
+    /// 全体を描き直させる。出した直後の絵が画面に届かず、後から変わった所だけが描かれたことが
+    /// 自動テストで1度あったので、出すときと離れるときに、すぐ後と少し後の2回行う。
     /// </summary>
     private async void Repaint()
     {
-        if (Try == "0")
-        {
-            return;
-        }
-
         Native.RedrawWindow(_handle, IntPtr.Zero, IntPtr.Zero, 1);
         await Task.Delay(100);
         Native.RedrawWindow(_handle, IntPtr.Zero, IntPtr.Zero, 1);
