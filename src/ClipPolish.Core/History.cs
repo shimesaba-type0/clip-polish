@@ -47,7 +47,10 @@ public sealed class History(int maxItems = 500, long maxBytes = 300L * 1024 * 10
     }
 
     /// <summary>ピン留めしても上限を超えないか。</summary>
-    public bool CanPin(ClipItem item) => item.Pinned || _items.Where(i => i.Pinned).Sum(i => i.Bytes) + item.Bytes <= MaxPinnedBytes;
+    public bool CanPin(ClipItem item) => item.Pinned || Fits(item);
+
+    /// <summary>このピンを加えるか、同じ Id のものと差し替えても、上限を超えないか。</summary>
+    public bool Fits(ClipItem pin) => _items.Where(i => i.Pinned && i.Id != pin.Id).Sum(i => i.Bytes) + pin.Bytes <= MaxPinnedBytes;
 
     public void LoadPins(IEnumerable<ClipItem> pins)
     {
@@ -77,6 +80,35 @@ public sealed class History(int maxItems = 500, long maxBytes = 300L * 1024 * 10
 
         Changed?.Invoke();
         PinsChanged?.Invoke();
+    }
+
+    /// <summary>ピンを1件増やす。履歴に同じ内容があっても、そちらは残す。</summary>
+    public void AddPin(ClipItem item)
+    {
+        item.Pinned = true;
+        _items.Insert(0, item);
+        Changed?.Invoke();
+        PinsChanged?.Invoke();
+    }
+
+    /// <summary>同じ Id のものを、並びとピンはそのままで差し替える。なければ何もしない。</summary>
+    public bool Replace(ClipItem item)
+    {
+        var at = _items.FindIndex(i => i.Id == item.Id);
+        if (at < 0)
+        {
+            return false;
+        }
+
+        item.Pinned = _items[at].Pinned;
+        _items[at] = item;
+        Changed?.Invoke();
+        if (item.Pinned)
+        {
+            PinsChanged?.Invoke();
+        }
+
+        return true;
     }
 
     /// <summary>1件消す。戻り値を呼ぶと元の場所に戻る。</summary>

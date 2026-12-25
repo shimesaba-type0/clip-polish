@@ -21,6 +21,9 @@ public sealed class ClipItem
 
     private const int MaxUrlLength = 8_000;
 
+    /// <summary>これより長いものは、変数を探さない。</summary>
+    private const int MaxTemplateLength = 1_000_000;
+
     private string? _searchText;
 
     public Guid Id { get; init; } = Guid.NewGuid();
@@ -88,6 +91,28 @@ public sealed class ClipItem
         At = at,
         Hash = HashOf("text", MemoryMarshal.AsBytes(text.AsSpan())),
     };
+
+    /// <summary>変数を使える定型文。ピンの1つとして残す。</summary>
+    /// <param name="over">上書きする元。Id と時刻を引き継ぐ。</param>
+    public static ClipItem FromSnippet(string text, DateTimeOffset at, ClipItem? over = null)
+    {
+        var plain = FromText(text, "定型文", over?.At ?? at);
+        return new ClipItem
+        {
+            Id = over?.Id ?? plain.Id,
+            Kind = plain.Kind,
+            Title = plain.Kind == ClipKind.Url ? "" : Snippet.TitleOf(text),
+            Text = text,
+            App = plain.App,
+            At = plain.At,
+            Pinned = true,
+            Hash = plain.Hash,
+        };
+    }
+
+    /// <summary>貼る前に変数を埋めるもの。コピーしただけの {{ }} は、テンプレートやコードかもしれないので、ただの文字とみなす。</summary>
+    [JsonIgnore]
+    public bool IsTemplate => Pinned && Kind is (ClipKind.Text or ClipKind.Url) && Text.Length <= MaxTemplateLength && Snippet.HasVariables(Text);
 
     public static ClipItem FromFiles(IEnumerable<string> paths, string app, DateTimeOffset at)
     {

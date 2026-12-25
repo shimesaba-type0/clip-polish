@@ -1,0 +1,41 @@
+<UserControl x:Class="ClipPolish.Views.FillView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:ClipPolish">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+    <DockPanel Margin="10,8">
+      <Button x:Name="BackButton" Style="{StaticResource IconButton}" ToolTip="貼らずに戻る (Esc)" AutomationProperties.Name="貼らずに戻る">
+        <l:Icon Kind="Back" />
+      </Button>
+      <TextBlock x:Name="TitleText" Margin="6,0,10,0" VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+    </DockPanel>
+    <ScrollViewer Grid.Row="1" Margin="0,0,5,0" Focusable="False" Padding="16,2,11,12" VerticalScrollBarVisibility="Auto">
+      <StackPanel>
+        <Grid x:Name="Slots">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="104" />
+            <ColumnDefinition />
+          </Grid.ColumnDefinitions>
+        </Grid>
+        <Border Margin="0,8,0,0" Padding="14,12" Background="{DynamicResource Clear}" CornerRadius="9">
+          <TextBlock x:Name="Preview" LineHeight="25" TextWrapping="Wrap" />
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+    <DockPanel Grid.Row="2" Margin="14,12">
+      <Button x:Name="PasteButton" DockPanel.Dock="Right" Style="{StaticResource GoButton}" AutomationProperties.Name="埋めて貼る">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="貼る" />
+          <Border Style="{StaticResource KeyCap}"><TextBlock FontSize="11.5" Text="Ctrl+Enter" /></Border>
+        </StackPanel>
+      </Button>
+      <Button x:Name="RawButton" DockPanel.Dock="Right" Margin="0,0,8,0" Content="埋めずに貼る" Style="{StaticResource AltButton}" ToolTip="{}{{ }} の印も、書いてあるとおりに貼ります" />
+      <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource Sub}" Text="Enter で次の欄へ" TextWrapping="Wrap" />
+    </DockPanel>
+  </Grid>
+</UserControl>

@@ -276,10 +276,10 @@ public partial class PickView : UserControl
         switch (action)
         {
             case "paste":
-                _panel.Paste(item, plain: false);
+                _panel.Send(item, plain: false);
                 break;
             case "plain":
-                _panel.Paste(item, plain: true);
+                _panel.Send(item, plain: true);
                 break;
             case "polish":
                 _panel.Polish(item);

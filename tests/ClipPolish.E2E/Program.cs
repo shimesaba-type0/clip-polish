@@ -19,6 +19,8 @@ internal static class Program
     private const int Ctrl = 0x11, Alt = 0x12, Shift = 0x10, Enter = 0x0D, Tab = 0x09, Esc = 0x1B;
     private const int Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28, Delete = 0x2E, Comma = 0xBC;
 
+    private const int Back = 0x08, Space = 0x20, End = 0x23, Home = 0x24, Semicolon = 0xBA, Minus = 0xBD;
+
     private const string StayName = "ウィンドウを開いたままにする";
     private const string SecondTitle = "2つ目の貼り先";
 
@@ -78,6 +80,9 @@ internal static class Program
             DeleteAndUndo();
             LongText();
             EditText();
+            LineTools();
+            JoinTool();
+            Snippets();
             SettingsScreen();
             PinsSurvive();
             SecondLaunch();
@@ -412,6 +417,199 @@ internal static class Program
         Check("直した文字が貼れる", Wait(() => On(() => _plain.Text).ToLowerInvariant() == "first\r\nsecondabc"), On(() => _plain.Text));
     }
 
+    /// <summary>各行の頭と末尾に足す。</summary>
+    private static void LineTools()
+    {
+        const string source = "alpha\r\nbravo\r\n\r\ncharlie";
+        Copy(() => Clipboard.SetText(source));
+        Focus(_plain);
+        On(() => _plain.Clear());
+        Open();
+        Press(Tab);
+        Thread.Sleep(300);
+        ToolsFit("文字を磨く画面");
+        Check("何もしていなければ、元に戻すは押せない", Wait(() => !Enabled("元に戻す") && !Enabled("やり直す")));
+        Chord(Alt, 'H');
+        Press(Minus);
+        Press(Space);
+        Edited("行頭の欄に打つそばから、空の行のほかに付く", "- alpha\r\n- bravo\r\n\r\n- charlie");
+        Press(Back);
+        Press(Back);
+        Edited("欄を空にすると元どおりになる", source);
+        Press(Minus);
+        Press(Space);
+        Chord(Ctrl, 'Z');
+        Edited("何文字打っても、1回で元に戻る", source);
+        Check("戻すと欄も空になる", Value("行頭に足す文字").Length == 0, Value("行頭に足す文字"));
+        Check("元に戻した後は、やり直すだけが押せる", Wait(() => !Enabled("元に戻す") && Enabled("やり直す")));
+        Invoke("やり直す");
+        Edited("やり直すと、また付く", "- alpha\r\n- bravo\r\n\r\n- charlie");
+        Invoke("元に戻す");
+        Edited("ボタンでも元に戻る", source);
+
+        Check("番号の欄は、番号を書くまで出ない", Find("番号の始まり", ControlType.Edit) is null);
+        Set("行頭に足す文字", "SW-%3n ");
+        Edited("番号が付く", "SW-001 alpha\r\nSW-002 bravo\r\n\r\nSW-003 charlie");
+        Set("番号の始まり", "98");
+        Set("番号をいくつずつ増やすか", "2");
+        Edited("途中の番号から、飛ばして数える", "SW-098 alpha\r\nSW-100 bravo\r\n\r\nSW-102 charlie");
+        Shot("12-lines");
+        ToolsFit("番号の欄が出ているとき");
+        Toggle("カウントダウン");
+        Edited("カウントダウンは、最後の行が1になる", "SW-003 alpha\r\nSW-002 bravo\r\n\r\nSW-001 charlie");
+        Invoke("ひな形 番号");
+        Invoke("ひな形 番号");
+        Edited("ひな形をもう一度押すと外れる", source);
+
+        // 1行目だけを選んで足す
+        Find("貼る前の文字", ControlType.Edit)!.SetFocus();
+        Chord(Ctrl, Home);
+        Chord(Shift, Down);
+        Chord(Alt, 'E');
+        Press(Semicolon);
+        Edited("選んだ行だけに付く", "alpha;\r\nbravo\r\n\r\ncharlie");
+        Check("選んだ行に足していると書いてある", Find("選んだ1行に足しています", ControlType.Text) is not null, string.Join("|", Texts()));
+        Chord(Ctrl, Enter);
+        Check("足した文字が貼れる", Wait(() => On(() => _plain.Text) == "alpha;\r\nbravo\r\n\r\ncharlie"), On(() => _plain.Text));
+    }
+
+    /// <summary>文の途中で切れた改行をつなぐ。</summary>
+    private static void JoinTool()
+    {
+        const string source = "本日の作業は予定どおりに進み、夕方までにすべて終わる見込みが出ま\r\nした。\r\n\r\n・ルーター\r\n・スイッチ";
+        const string joined = "本日の作業は予定どおりに進み、夕方までにすべて終わる見込みが出ました。\r\n\r\n・ルーター\r\n・スイッチ";
+        Copy(() => Clipboard.SetText(source));
+        Open();
+        Press(Tab);
+        Thread.Sleep(300);
+        Chord(Alt, 'J');
+        Edited("文の途中の改行だけをつなぐ", joined);
+        Shot("12-join");
+        Chord(Ctrl, 'Z');
+        Edited("つないだ改行を元に戻せる", source);
+        Find("貼る前の文字", ControlType.Edit)!.SetFocus();
+        Chord(Ctrl, End);
+        Chord(Shift, Up);
+        Chord(Alt, 'J');
+        Edited("行を選ぶと、箇条書きでもつなぐ", source.Replace("・ルーター\r\n", "・ルーター"));
+        Press(Esc);
+        Press(Esc);
+        Wait(() => !Visible());
+    }
+
+    /// <summary>変数の付いた定型文を作り、埋めて貼る。</summary>
+    private static void Snippets()
+    {
+        Copy(() => Clipboard.SetText("本社の点検は 10時 から"));
+        Focus(_plain);
+        On(() => _plain.Clear());
+        Open();
+        Press(Tab);
+        Thread.Sleep(300);
+        Chord(Ctrl, Home);
+        Down_(Shift);
+        Press(Right);
+        Press(Right);
+        Up_(Shift);
+        Chord(Alt, 'V');
+        Edited("選んだ文字が、変数の初めの値になる", "{{変数1:本社}}の点検は 10時 から");
+        Press('P');
+        Press('L');
+        Edited("続けて名前を打てる", "{{pl:本社}}の点検は 10時 から");
+        Shot("12-variable");
+        Chord(Ctrl, 'S');
+        Thread.Sleep(200);
+        Press(Esc);
+        CheckRows("定型文がピンに増え、元の履歴も残る", "本社の点検は 10時 から", "本社の点検は 10時 から");
+        Check("変数があると書いてある", Texts().Any(t => t.Contains("変数あり")), string.Join("|", Texts()));
+
+        Chord(Alt, '1');
+        Press(Enter);
+        Check("貼る前に、変数を聞く", Wait(() => Find("pl", ControlType.Edit) is not null) && Value("pl") == "本社" && On(() => _plain.Text) == "");
+        Thread.Sleep(200);
+        Press('H');
+        Press('Q');
+        Check("埋めた文がその場で見える", Wait(() => Texts().Any(t => t.StartsWith("hqの点検は"))), string.Join("|", Texts()));
+        Shot("12-fill");
+        Press(Enter);
+        Check("埋めて貼れる", Wait(() => On(() => _plain.Text) == "hqの点検は 10時 から"), On(() => _plain.Text));
+
+        On(() => _plain.Clear());
+        Open();
+        Chord(Alt, '1');
+        Press(Enter);
+        Check("前に入れた値を覚えている", Wait(() => Find("pl", ControlType.Edit) is not null) && Value("pl") == "hq");
+        Press(Esc);
+        Check("Esc で一覧に戻る", Wait(() => Rows().Count > 0) && Visible());
+        Press(Esc);
+        Wait(() => !Visible());
+
+        Check("定型文の中身がそのまま書かれていない", File.ReadAllBytes(Path.Combine(_data, "pins.dat")) is var pins
+            && pins.AsSpan().IndexOf(Encoding.UTF8.GetBytes("点検")) < 0 && pins.AsSpan().IndexOf(Encoding.Unicode.GetBytes("点検")) < 0);
+        _app!.Kill();
+        _app.WaitForExit();
+        StartApp();
+        Copy(() => Clipboard.SetText("hosts: {{ inventory }}"));
+        Focus(_plain);
+        Open();
+        CheckRows("起動し直しても定型文は残る", "本社の点検は 10時 から", "hosts: {{ inventory }}");
+        Press(Enter);
+        Check("コピーしただけの {{ }} は、聞かずにそのまま貼る", Wait(() => On(() => _plain.Text) == "hosts: {{ inventory }}"), On(() => _plain.Text));
+
+        // 上書きと、磨く画面から聞くとき
+        On(() => _plain.Clear());
+        Open();
+        Chord(Alt, '1');
+        Press(Tab);
+        Thread.Sleep(300);
+        Press('X');
+        Chord(Ctrl, 'S');
+        Check("変えたら上書きでき、上書きした後は押せない", Wait(() => !Enabled("上書き保存")));
+        Chord(Ctrl, Enter);
+        Check("磨く画面から貼るときも聞く", Wait(() => Find("pl", ControlType.Edit) is not null) && Value("pl") == "本社");
+        Press(Esc);
+        Edited("Esc で磨く画面に戻る", "{{pl:本社}}の点検は 10時 からx");
+        Chord(Ctrl, Enter);
+        Wait(() => Find("pl", ControlType.Edit) is not null);
+        Thread.Sleep(200);
+        Invoke("埋めずに貼る");
+        Check("埋めずに、書いてあるとおりにも貼れる", Wait(() => On(() => _plain.Text) == "{{pl:本社}}の点検は 10時 からx"), On(() => _plain.Text));
+
+        // 後のテストのために片づける
+        On(() => _plain.Clear());
+        Open();
+        Check("上書きしても、ピンは増えない", Rows().Count(r => r.StartsWith("本社の点検")) == 1, string.Join("|", Rows()));
+        Chord(Alt, '1');
+        Press(Delete);
+        Press(Esc);
+        Wait(() => !Visible());
+    }
+
+    /// <summary>磨く画面の道具が、どれもパネルからはみ出さないことを確かめる。</summary>
+    private static void ToolsFit(string name)
+    {
+        GetWindowRect(Panel(), out var r);
+        var tools = new[] { "行頭に足す文字", "行末に足す文字", "ひな形 番号", "改行をつなぐ", "変数にする", "定型文に保存", "元に戻す", "やり直す" }
+            .Select(n => Find(n, null)?.Current.BoundingRectangle ?? System.Windows.Rect.Empty).ToArray();
+        Check($"{name}の道具がパネルに収まる", tools.All(b => !b.IsEmpty && b.Width > 20 && b.Left >= r.Left && b.Right <= r.Right && b.Bottom <= r.Bottom), string.Join(" / ", tools));
+        var editor = Find("貼る前の文字", ControlType.Edit)!.Current.BoundingRectangle;
+        Check($"{name}に、文を書く広さが残っている", editor.Height > 200, editor.ToString());
+    }
+
+    private static void Edited(string name, string expected) =>
+        Check(name, Wait(() => Value("貼る前の文字") == expected), Value("貼る前の文字"));
+
+    private static string Value(string name) =>
+        Find(name, ControlType.Edit) is { } e ? ((ValuePattern)e.GetCurrentPattern(ValuePattern.Pattern)).Current.Value : "(ない)";
+
+    private static void Set(string name, string value) =>
+        ((ValuePattern)Find(name, ControlType.Edit)!.GetCurrentPattern(ValuePattern.Pattern)).SetValue(value);
+
+    private static bool Enabled(string button) => Find(button, ControlType.Button)?.Current.IsEnabled == true;
+
+    private static void Toggle(string name) =>
+        ((TogglePattern)Find(name, ControlType.Button)!.GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+
     private static void SettingsScreen()
     {
         Open();
@@ -543,7 +741,6 @@ internal static class Program
     private static void CaptureApps()
     {
         var log = Path.Combine(_data, "camera log.txt");
-        void Set(string name, string value) => ((ValuePattern)Find(name, ControlType.Edit)!.GetCurrentPattern(ValuePattern.Pattern)).SetValue(value);
         Focus(_plain);
         SetCursorPos(300, 60);
         Open();
@@ -577,7 +774,6 @@ internal static class Program
     private static void CaptureButton()
     {
         var log = _cameraLog;
-        void Set(string name, string value) => ((ValuePattern)Find(name, ControlType.Edit)!.GetCurrentPattern(ValuePattern.Pattern)).SetValue(value);
         string Delay() => ((ValuePattern)Find("撮るまで待つ秒数", ControlType.Edit)!.GetCurrentPattern(ValuePattern.Pattern)).Current.Value;
         IntPtr form = On(() => _form.Handle);
         bool Taken(int milliseconds = 10000) => Wait(() => Read(log) == "one|two three", milliseconds);

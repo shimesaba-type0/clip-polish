@@ -32,6 +32,7 @@ public sealed class Row(ClipItem item, string query, string header, string heade
             if (item.App.Length > 0) parts.Add(item.App);
             parts.Add(item.Pinned ? "消えません" : Ago.Of(item.At, DateTimeOffset.Now));
             if (item.Kind == ClipKind.Image) parts.Add($"{item.PixelWidth} × {item.PixelHeight}");
+            if (item.IsTemplate) parts.Add("変数あり");
             return string.Join("・", parts);
         }
     }

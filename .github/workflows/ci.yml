@@ -41,7 +41,7 @@ jobs:
         id: ver
         shell: pwsh
         run: |
-          # Directory.Build.props の3桁 + 実行番号。例: 0.1.0.12
+          # Directory.Build.props の3桁 + 実行番号。例: 0.2.0.40
           $base = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
           if ($base -notmatch '^\d+\.\d+\.\d+$') { Write-Error "Directory.Build.props の Version は 0.1.0 のような3桁にしてください: $base"; exit 1 }
           $ver = "$base.${{ github.run_number }}"
@@ -68,6 +68,16 @@ jobs:
           name: screens
           path: artifacts/screens
           retention-days: 7
+      - name: スクショをログにも出す
+        if: always()
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem artifacts/screens/12*.png, artifacts/screens/ng*.png, artifacts/screens/99*.png | ForEach-Object {
+            $b = [System.Drawing.Image]::FromFile($_.FullName); $m = New-Object IO.MemoryStream
+            $b.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); $b.Dispose()
+            Write-Output ("SHOT " + $_.BaseName + " " + [Convert]::ToBase64String($m.ToArray()))
+          }
       - name: ハッシュを付ける
         shell: pwsh
         run: |
