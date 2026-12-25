@@ -43,6 +43,9 @@ public partial class PanelWindow : Window
     /// <summary>貼っている途中。キーを受け付けない。</summary>
     private bool _pasting;
 
+    /// <summary>ウィンドウを動かすつもりかもしれない押し始めの場所。</summary>
+    private Point? _grab;
+
     /// <summary>貼っても、ほかの窓に移っても閉じない。</summary>
     private bool _stay;
 
@@ -85,6 +88,8 @@ public partial class PanelWindow : Window
             undo?.Invoke();
         };
         Glass.MouseLeftButtonDown += OnGrab;
+        Glass.PreviewMouseMove += OnGrabMove;
+        Glass.PreviewMouseLeftButtonUp += (_, _) => EndGrab();
     }
 
     internal Shell Shell { get; }
@@ -625,6 +630,7 @@ public partial class PanelWindow : Window
         }
     }
 
+    /// <summary>ボタンや行のない所を押した。そのまま動かせばウィンドウが付いてくる。</summary>
     private void OnGrab(object sender, MouseButtonEventArgs e)
     {
         for (var o = e.OriginalSource as DependencyObject; o is Visual; o = VisualTreeHelper.GetParent(o))
@@ -635,6 +641,35 @@ public partial class PanelWindow : Window
             }
         }
 
+        StartGrab(e);
+        Glass.CaptureMouse();
+    }
+
+    /// <summary>ここから動かし始めるかもしれない。少し動くまでは、ただのクリックとして扱う。</summary>
+    internal void StartGrab(MouseEventArgs e) => _grab = e.GetPosition(this);
+
+    private void OnGrabMove(object sender, MouseEventArgs e)
+    {
+        if (_grab is not { } from)
+        {
+            return;
+        }
+
+        if (e.LeftButton != MouseButtonState.Pressed)
+        {
+            EndGrab();
+            return;
+        }
+
+        var by = e.GetPosition(this) - from;
+        if (Math.Abs(by.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(by.Y) < SystemParameters.MinimumVerticalDragDistance)
+        {
+            return;
+        }
+
+        _grab = null;
+        Mouse.Capture(null);
+        e.Handled = true;
         DragMove();
         Native.GetWindowRect(_handle, out var r);
         if (_mode != Mode.Pick)
@@ -645,5 +680,11 @@ public partial class PanelWindow : Window
         {
             _home = (r.Left, r.Top);
         }
+    }
+
+    private void EndGrab()
+    {
+        _grab = null;
+        Glass.ReleaseMouseCapture();
     }
 }

@@ -13,6 +13,9 @@ public sealed class Icon : FrameworkElement
     public static readonly DependencyProperty ForegroundProperty = TextElement.ForegroundProperty.AddOwner(
         typeof(Icon), new FrameworkPropertyMetadata(Brushes.Black, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public static readonly DependencyProperty FilledProperty = DependencyProperty.Register(
+        nameof(Filled), typeof(bool), typeof(Icon), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
     private static readonly Dictionary<string, Geometry> Shapes = new()
     {
         ["Text"] = Parse("M5 7H19 M5 12H19 M5 17H13"),
@@ -41,6 +44,13 @@ public sealed class Icon : FrameworkElement
         set => SetValue(KindProperty, value);
     }
 
+    /// <summary>線の中を塗りつぶす。入れてあることを示すときに使う。</summary>
+    public bool Filled
+    {
+        get => (bool)GetValue(FilledProperty);
+        set => SetValue(FilledProperty, value);
+    }
+
     public Brush Foreground
     {
         get => (Brush)GetValue(ForegroundProperty);
@@ -64,7 +74,7 @@ public sealed class Icon : FrameworkElement
             LineJoin = PenLineJoin.Round,
         };
         drawingContext.PushTransform(new ScaleTransform(scale, scale));
-        drawingContext.DrawGeometry(null, pen, shape);
+        drawingContext.DrawGeometry(Filled ? Foreground : null, pen, shape);
         drawingContext.Pop();
     }
 

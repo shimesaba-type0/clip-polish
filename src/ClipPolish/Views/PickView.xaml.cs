@@ -42,9 +42,17 @@ public partial class PickView : UserControl
             Kinds.Children.Add(pill);
         }
 
+        SearchBox.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            // 空なら選ぶ文字がないので、ウィンドウを動かすのに使える
+            if (SearchBox.Text.Length == 0)
+            {
+                _panel.StartGrab(e);
+            }
+        };
         SearchBox.TextChanged += (_, _) => Refresh();
         CloseButton.Click += (_, _) => _panel.ClosePanel();
-        StayBox.Click += (_, _) => _panel.SetStay(StayBox.IsChecked == true);
+        StayPin.Click += (_, _) => _panel.SetStay(StayPin.IsChecked == true);
         GearButton.Click += (_, _) => _panel.ShowSettings();
         Rows.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((_, e) =>
         {
@@ -81,7 +89,7 @@ public partial class PickView : UserControl
     /// <summary>次に並べ直すとき、これを選んだ状態にする。</summary>
     internal void Prefer(ClipItem item) => _selected = item.Id;
 
-    internal void ShowStay(bool on) => StayBox.IsChecked = on;
+    internal void ShowStay(bool on) => StayPin.IsChecked = on;
 
     /// <summary>開いたままでも「何分前」が古くならないようにする。</summary>
     internal void UpdateTimes()

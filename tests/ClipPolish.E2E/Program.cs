@@ -19,6 +19,7 @@ internal static class Program
     private const int Ctrl = 0x11, Alt = 0x12, Shift = 0x10, Enter = 0x0D, Tab = 0x09, Esc = 0x1B;
     private const int Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28, Delete = 0x2E, Comma = 0xBC;
 
+    private const string StayName = "ウィンドウを開いたままにする";
     private const string SecondTitle = "2つ目の貼り先";
 
     private static readonly List<string> Results = [];
@@ -75,6 +76,7 @@ internal static class Program
             PinsSurvive();
             SecondLaunch();
             LongUse();
+            MoveWindow();
             StayOpen();
         }
         catch (Exception e)
@@ -509,6 +511,63 @@ internal static class Program
         return _app.PrivateMemorySize64 / 1024 / 1024;
     }
 
+    /// <summary>何もない所と、空の検索欄をつかんで動かす。</summary>
+    private static void MoveWindow()
+    {
+        Copy(() => Clipboard.SetText("move-me"));
+        Focus(_plain);
+        SetCursorPos(200, 150);
+        Open();
+        (int X, int Y) At()
+        {
+            GetWindowRect(Panel(), out var r);
+            return (r.Left, r.Top);
+        }
+
+        // つかむ所は、パネルの左上からの距離で書く
+        void Moves(string from, int x, int y, bool yes = true)
+        {
+            var a = At();
+            Drag(a.X + x, a.Y + y, a.X + x + 60, a.Y + y + 30);
+            var b = At();
+            var (dx, dy) = (b.X - a.X, b.Y - a.Y);
+            Check($"{from}をドラッグすると{(yes ? "動く" : "動かない")}", yes ? dx is > 45 and < 65 && dy is > 18 and < 35 : (dx, dy) == (0, 0), $"{dx}, {dy}");
+            if (yes)
+            {
+                a = At();
+                Drag(a.X + x, a.Y + y, a.X + x - 60, a.Y + y - 30);
+            }
+        }
+
+        Moves("虫めがね", 28, 32);
+        Moves("空の検索欄", 200, 32);
+        Moves("種類の右の空き", 390, 72);
+        Moves("一覧の下の空き", 200, 570);
+        Shot("24-moved");
+        var row = Find("move-me", ControlType.ListItem)!.Current.BoundingRectangle;
+        var here = At();
+        Moves("行", (int)row.X - here.X + 200, (int)(row.Y + row.Height / 2) - here.Y, yes: false);
+
+        Click(here.X + 200, here.Y + 32);
+        Check("空の検索欄を押すだけでは動かない", At() == here, $"{here} → {At()}");
+        foreach (var c in "MOVE")
+        {
+            Press(c);
+        }
+
+        Check("動かして押した後も、検索欄に打てる", Wait(() => Find("履歴を探す", ControlType.Edit) is { } box
+            && ((ValuePattern)box.GetCurrentPattern(ValuePattern.Pattern)).Current.Value.Equals("move", StringComparison.OrdinalIgnoreCase)));
+        Moves("文字の入った検索欄", 60, 32, yes: false);
+        Press(Esc);
+        Press(Esc);
+        if (Visible())
+        {
+            Press(Esc);
+        }
+
+        Check("動かした後も Esc で閉じる", Wait(() => !Visible()));
+    }
+
     /// <summary>開いたままのパネルから、2つのアプリへ続けて貼る。</summary>
     private static void StayOpen()
     {
@@ -526,9 +585,26 @@ internal static class Program
             On(() => _plain.Clear());
             SetCursorPos(500, 200);
             Open();
+            var pin = Find(StayName, ControlType.Button)!;
+            var at = pin.Current.BoundingRectangle;
+            var gear = Find("設定", ControlType.Button)!.Current.BoundingRectangle;
+            Check("ピンが設定のすぐ左にある", Math.Abs(at.Right - gear.Left) < 3 && Math.Abs(at.Top - gear.Top) < 3, $"{at} / {gear}");
+            bool Pinned() => ((TogglePattern)pin.GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState == ToggleState.On;
+
+            HintAfterOneSecond("ピン", at, "ウィンドウを開いたままにする (Alt+K)");
+            Shot("20-hint");
+            HintAfterOneSecond("ピンから移った設定", gear, "設定 (Ctrl+,)");
+            Click((int)(at.X + at.Width / 2), (int)(at.Y + at.Height / 2));
+            Check("ピンを押すと、開いたままになる", Wait(Pinned));
             Chord(Alt, 'K');
-            Thread.Sleep(200);
+            Check("Alt+K でピンが外れる", Wait(() => !Pinned()));
+            Chord(Alt, 'K');
+            Check("Alt+K でピンが入る", Wait(Pinned));
+            SetCursorPos(500, 200);
+            Thread.Sleep(300);
             Shot("21-stay");
+            HintAfterOneSecond("入れたピン", at, "開いたままをやめる (Alt+K)");
+            SetCursorPos(500, 200);
             Check("開いたまま: 開いてすぐ中身が描かれている", Drawn());
             GetWindowRect(Panel(), out var before);
 
@@ -630,6 +706,43 @@ internal static class Program
         {
             other.Kill();
         }
+    }
+
+    /// <summary>ボタンの上で止まり、ヒントがすぐには出ず、1秒ほどで出ることを確かめる。</summary>
+    private static void HintAfterOneSecond(string name, System.Windows.Rect at, string expected)
+    {
+        var (x, y) = ((int)(at.X + at.Width / 2), (int)(at.Y + at.Height / 2));
+        SetCursorPos(x - 2, y);
+        Thread.Sleep(30);
+        SetCursorPos(x, y);
+        var clock = Stopwatch.StartNew();
+        Thread.Sleep(600);
+        var early = Hint();
+        var seen = "";
+        Wait(() => (seen = Hint()) == expected);
+        Check($"{name}のヒントは、すぐには出ず1秒ほどで出る ({clock.ElapsedMilliseconds} ミリ秒)", early != expected && seen == expected, $"0.6秒: {early} / その後: {seen}");
+    }
+
+    /// <summary>いま出ているヒントの文。出ていなければ空。</summary>
+    private static string Hint()
+    {
+        try
+        {
+            foreach (AutomationElement window in AutomationElement.RootElement.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, _app!.Id)))
+            {
+                if (window.Current.NativeWindowHandle != (int)Panel()
+                    && window.FindFirst(TreeScope.Subtree, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text)) is { } text)
+                {
+                    return text.Current.Name;
+                }
+            }
+        }
+        catch (ElementNotAvailableException)
+        {
+            // 見ている間に消えた
+        }
+
+        return "";
     }
 
     /// <summary>別のプロセスとして動く、2つ目の貼り先。</summary>

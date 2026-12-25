@@ -37,7 +37,9 @@
     <Setter Property="MinHeight" Value="38" />
     <Setter Property="Padding" Value="13,0" />
     <Setter Property="Cursor" Value="Hand" />
-    <Setter Property="ToolTipService.InitialShowDelay" Value="500" />
+    <!-- 通りすがりに出るとうるさいので、1秒止まったときだけ出す。となりへ移ったときも同じだけ待つ -->
+    <Setter Property="ToolTipService.InitialShowDelay" Value="1000" />
+    <Setter Property="ToolTipService.BetweenShowDelay" Value="0" />
     <Style.Triggers>
       <Trigger Property="IsMouseOver" Value="True">
         <Setter Property="Background" Value="{DynamicResource Clear}" />
@@ -60,6 +62,47 @@
     <Setter Property="Width" Value="40" />
     <Setter Property="Height" Value="40" />
     <Setter Property="Padding" Value="0" />
+  </Style>
+
+  <!-- ウィンドウを開いたままにするピン。切れているときは傾いた線画、入っているときは立って塗りつぶされる -->
+  <Style x:Key="StayPin" TargetType="ToggleButton">
+    <Setter Property="Width" Value="40" />
+    <Setter Property="Height" Value="40" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="ToolTip" Value="ウィンドウを開いたままにする (Alt+K)" />
+    <Setter Property="ToolTipService.InitialShowDelay" Value="1000" />
+    <Setter Property="ToolTipService.BetweenShowDelay" Value="0" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ToggleButton">
+          <Border Background="{TemplateBinding Background}" CornerRadius="8">
+            <l:Icon x:Name="Pin" Kind="Pin" RenderTransformOrigin="0.5,0.5">
+              <l:Icon.RenderTransform>
+                <RotateTransform Angle="45" />
+              </l:Icon.RenderTransform>
+            </l:Icon>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Pin" Property="Filled" Value="True" />
+              <Setter TargetName="Pin" Property="RenderTransform" Value="{x:Null}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <Trigger Property="IsChecked" Value="True">
+        <Setter Property="Background" Value="{DynamicResource Field}" />
+        <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+        <Setter Property="ToolTip" Value="開いたままをやめる (Alt+K)" />
+      </Trigger>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter Property="Background" Value="{DynamicResource Clear}" />
+      </Trigger>
+    </Style.Triggers>
   </Style>
 
   <!-- キーの名前。ボタンの中に添える -->
@@ -95,33 +138,6 @@
       </Trigger>
       <Trigger Property="IsChecked" Value="True">
         <Setter Property="Background" Value="{DynamicResource Accent}" />
-        <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
-      </Trigger>
-    </Style.Triggers>
-  </Style>
-
-  <!-- 入れておくか切るかのボタン。見た目は Pill と同じで、切れていても枠でボタンとわかるようにする -->
-  <Style x:Key="PillCheck" TargetType="CheckBox">
-    <Setter Property="Foreground" Value="{DynamicResource Sub}" />
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderBrush" Value="{DynamicResource Sub}" />
-    <Setter Property="Cursor" Value="Hand" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="CheckBox">
-          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="15" Padding="11,4">
-            <ContentPresenter VerticalAlignment="Center" />
-          </Border>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
-    <Style.Triggers>
-      <Trigger Property="IsMouseOver" Value="True">
-        <Setter Property="Background" Value="{DynamicResource Clear}" />
-      </Trigger>
-      <Trigger Property="IsChecked" Value="True">
-        <Setter Property="Background" Value="{DynamicResource Accent}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
         <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
       </Trigger>
     </Style.Triggers>
