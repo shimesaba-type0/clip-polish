@@ -104,35 +104,23 @@
                       </Border>
                       <TextBlock v:Highlight.Query="{Binding Query}" v:Highlight.Text="{Binding Preview}" Margin="0,10,0,0" LineHeight="21" TextWrapping="Wrap" Visibility="{Binding BigTextVisibility}" />
                     </Grid>
-                    <!-- 書式を持つ行はボタンが多い。1行に入らなければ、貼るボタンの下に残りをまとめて回す -->
-                    <WrapPanel x:Name="Acts" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,10,0,-4" Visibility="Collapsed">
-                      <Button Tag="paste" AutomationProperties.Name="貼る" Margin="0,0,4,4" Focusable="False" Style="{StaticResource GoButton}">
-                        <StackPanel Orientation="Horizontal">
-                          <TextBlock Text="貼る" />
-                          <Border Style="{StaticResource KeyCap}"><TextBlock FontSize="11.5" Text="Enter" /></Border>
-                        </StackPanel>
+                    <StackPanel x:Name="Acts" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,10,0,0" Orientation="Horizontal" Visibility="Collapsed">
+                      <Button Tag="paste" Style="{StaticResource RowGoButton}" ToolTip="{Binding PasteTip}" AutomationProperties.Name="貼る">
+                        <l:Icon Kind="Paste" />
                       </Button>
-                      <Button Tag="plain" AutomationProperties.Name="書式なしで貼る" Margin="0,0,4,4" Focusable="False" Style="{StaticResource AltButton}" ToolTip="文字だけを貼る (Shift+Enter)" Visibility="{Binding PlainVisibility}">
-                        <StackPanel Orientation="Horizontal">
-                          <TextBlock Text="書式なし" />
-                          <Border Style="{StaticResource KeyCap}"><TextBlock FontSize="11.5" Text="Shift+Enter" /></Border>
-                        </StackPanel>
+                      <Button Tag="plain" Style="{StaticResource RowButton}" ToolTip="{Binding PlainTip}" AutomationProperties.Name="書式なしで貼る" Visibility="{Binding PlainVisibility}">
+                        <l:Icon Kind="Plain" />
                       </Button>
-                      <StackPanel Margin="0,0,0,4" Orientation="Horizontal">
-                        <Button Tag="polish" AutomationProperties.Name="磨く" Margin="0,0,4,0" VerticalAlignment="Center" Focusable="False" Style="{StaticResource AltButton}" Visibility="{Binding PolishVisibility}">
-                          <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="磨く" />
-                            <Border Style="{StaticResource KeyCap}"><TextBlock FontSize="11.5" Text="Tab" /></Border>
-                          </StackPanel>
-                        </Button>
-                        <Button Tag="pin" x:Name="PinButton" Focusable="False" Style="{StaticResource IconButton}" ToolTip="{Binding PinTip}" AutomationProperties.Name="{Binding PinTip}">
-                          <l:Icon Kind="Pin" />
-                        </Button>
-                        <Button Tag="delete" Focusable="False" Style="{StaticResource IconButton}" ToolTip="消す (Delete)" AutomationProperties.Name="消す">
-                          <l:Icon Kind="Trash" />
-                        </Button>
-                      </StackPanel>
-                    </WrapPanel>
+                      <Button Tag="polish" Style="{StaticResource RowButton}" ToolTip="磨く (Tab)&#x0a;貼る前に手直しする" AutomationProperties.Name="磨く" Visibility="{Binding PolishVisibility}">
+                        <l:Icon Kind="Polish" />
+                      </Button>
+                      <Button Tag="pin" x:Name="PinButton" Style="{StaticResource RowButton}" ToolTip="{Binding PinTip}" AutomationProperties.Name="{Binding PinName}">
+                        <l:Icon Kind="Pin" />
+                      </Button>
+                      <Button Tag="delete" Style="{StaticResource RowButton}" ToolTip="消す (Delete)&#x0a;一覧から消す。すぐなら元に戻せる" AutomationProperties.Name="消す">
+                        <l:Icon Kind="Trash" />
+                      </Button>
+                    </StackPanel>
                   </Grid>
                 </Border>
               </StackPanel>

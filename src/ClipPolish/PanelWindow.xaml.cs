@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -22,6 +23,7 @@ public partial class PanelWindow : Window
         Pick,
         Crop,
         Words,
+        Fill,
         Options,
     }
 
@@ -33,6 +35,12 @@ public partial class PanelWindow : Window
     private readonly DispatcherTimer _toastTimer = new();
     private readonly Dictionary<Mode, (int X, int Y)> _moved = [];
     private Mode _mode = Mode.Pick;
+
+    /// <summary>変数を埋める画面を、磨く画面から開いた。戻るときはそちらへ戻る。</summary>
+    private bool _fillFromWords;
+
+    /// <summary>変数を埋めずに貼るときに、書式も落とす。</summary>
+    private bool _fillPlain;
     private IPasteTarget? _target;
     private (int X, int Y) _mouse;
     private RectI? _caret;
@@ -80,6 +88,7 @@ public partial class PanelWindow : Window
         Pick.Attach(this);
         Crop.Attach(this);
         Words.Attach(this);
+        Fill.Attach(this);
         Options.Attach(this);
         _handle = new WindowInteropHelper(this).EnsureHandle();
 
@@ -254,6 +263,11 @@ public partial class PanelWindow : Window
 
     internal void BackToPick()
     {
+        if (_mode == Mode.Words && Words.Rescue())
+        {
+            Toast("元の項目が履歴から消えていたので、直した文字を新しく残しました");
+        }
+
         Switch(Mode.Pick);
         Pick.Refresh();
         Pick.FocusSearch();
@@ -284,6 +298,71 @@ public partial class PanelWindow : Window
                 Words.Load(item);
                 break;
         }
+    }
+
+    /// <summary>一覧で選んだものを貼る。変数の付いた定型文なら、先に変数を埋める。</summary>
+    internal void Send(ClipItem item, bool plain)
+    {
+        if (item.IsTemplate)
+        {
+            FillAndPaste(item, item.Text, plain);
+        }
+        else
+        {
+            Paste(item, plain);
+        }
+    }
+
+    private void FillAndPaste(ClipItem item, string text, bool plain)
+    {
+        HideToast();
+        if (Snippet.Fields(text).Count == 0)
+        {
+            PasteFilled(Snippet.Fill(text, new Dictionary<string, string>(), DateTime.Now));
+            return;
+        }
+
+        (_fillFromWords, _fillPlain) = (_mode == Mode.Words, plain);
+        Switch(Mode.Fill);
+        Fill.Load(item, text);
+    }
+
+    internal void BackFromFill()
+    {
+        if (_fillFromWords)
+        {
+            Switch(Mode.Words);
+            Words.FocusEditor();
+        }
+        else
+        {
+            BackToPick();
+        }
+    }
+
+    /// <summary>変数の印も、書いてあるとおりに貼る。一覧から来たなら、書式も元のまま。</summary>
+    internal void PasteUnfilled(ClipItem item, string text)
+    {
+        if (_fillFromWords)
+        {
+            PasteRaw(item, text);
+        }
+        else
+        {
+            Paste(item, _fillPlain);
+        }
+    }
+
+    /// <summary>変数を埋めた文を貼る。履歴にも残る。</summary>
+    internal void PasteFilled(string text)
+    {
+        if (text.Length == 0)
+        {
+            Toast("貼る文字がありません");
+            return;
+        }
+
+        Paste(History.Add(ClipItem.FromText(text, "定型文", DateTimeOffset.Now)), plain: true);
     }
 
     internal async void Paste(ClipItem item, bool plain)
@@ -362,6 +441,19 @@ public partial class PanelWindow : Window
 
     internal void PasteText(ClipItem item, string text)
     {
+        // コピーした文に元からあった {{ }} では聞かない。定型文か、磨いている間に変数を書き足したときだけ聞く
+        if (Snippet.HasVariables(text) && (item.Pinned || Snippet.Adds(text, item.Text)))
+        {
+            FillAndPaste(item, text, plain: true);
+        }
+        else
+        {
+            PasteRaw(item, text);
+        }
+    }
+
+    private void PasteRaw(ClipItem item, string text)
+    {
         if (text != item.Text)
         {
             item = History.Add(ClipItem.FromText(text, "clip polish", DateTimeOffset.Now));
@@ -370,11 +462,54 @@ public partial class PanelWindow : Window
         Paste(item, plain: true);
     }
 
+    /// <summary>磨いた文を定型文として残す。ピンを磨いていたなら、それを上書きする。</summary>
+    internal void KeepSnippet(ClipItem item, string text)
+    {
+        var snippet = ClipItem.FromSnippet(text, DateTimeOffset.Now, item.Pinned ? item : null);
+        if (!item.Pinned && History.Items.Any(i => i.Pinned && i.Hash == snippet.Hash))
+        {
+            Toast("同じ定型文がもうあります");
+            return;
+        }
+
+        if (!History.Fits(snippet))
+        {
+            Toast(PinsAreFull);
+            return;
+        }
+
+        if (!item.Pinned)
+        {
+            History.AddPin(snippet);
+            Toast("定型文に保存しました。ピン留めの中にあります");
+            return;
+        }
+
+        if (!History.Replace(snippet))
+        {
+            Toast("このピンはもうありません");
+            return;
+        }
+
+        Words.Follow(snippet);
+        Fill.Forget(snippet.Id);
+        Toast("定型文を上書きしました", () =>
+        {
+            if (History.Replace(item))
+            {
+                Words.Follow(item);
+                Fill.Forget(item.Id);
+            }
+        });
+    }
+
+    private static string PinsAreFull => $"ピンは合わせて {History.MaxPinnedBytes / 1024 / 1024} MB までです。使わないピンを外してください";
+
     internal void TogglePin(ClipItem item)
     {
         if (!History.CanPin(item))
         {
-            Toast($"ピンは合わせて {History.MaxPinnedBytes / 1024 / 1024} MB までです。使わないピンを外してください");
+            Toast(PinsAreFull);
             return;
         }
 
@@ -443,7 +578,7 @@ public partial class PanelWindow : Window
     internal void ForgetDrafts()
     {
         HideToast();
-        if (_mode is Mode.Crop or Mode.Words)
+        if (_mode is Mode.Crop or Mode.Words or Mode.Fill)
         {
             Switch(Mode.Pick);
             if (IsVisible && !IsActive && !_stay)
@@ -455,6 +590,7 @@ public partial class PanelWindow : Window
 
         Crop.KeepDrafts(_ => false);
         Words.KeepDrafts(_ => false);
+        Fill.KeepDrafts(_ => false);
     }
 
     protected override void OnDeactivated(EventArgs e)
@@ -496,8 +632,8 @@ public partial class PanelWindow : Window
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
 
         // 押しっぱなしで次々に消えたり、切り抜いた勢いで貼ってしまったりしないようにする
-        if (_pasting || (e.IsRepeat && _mode != Mode.Words
-            && (key is (Key.Enter or Key.Delete) || (key == Key.K && Keyboard.Modifiers == ModifierKeys.Alt))))
+        if (_pasting || (e.IsRepeat && key == Key.Tab && _mode == Mode.Words) || (e.IsRepeat && _mode != Mode.Words
+            && (key == Key.Enter || (key == Key.Delete && _mode != Mode.Fill) || (key == Key.K && Keyboard.Modifiers == ModifierKeys.Alt))))
         {
             e.Handled = true;
             return;
@@ -515,7 +651,8 @@ public partial class PanelWindow : Window
         {
             Mode.Pick => Pick.OnKey(key, mods),
             Mode.Crop => Crop.OnKey(key, mods),
-            Mode.Words => Words.OnKey(key, mods),
+            Mode.Words => Words.OnKey(key, mods, e.IsRepeat),
+            Mode.Fill => Fill.OnKey(key, mods),
             _ => Options.OnKey(key),
         };
     }
@@ -543,6 +680,7 @@ public partial class PanelWindow : Window
         var alive = History.Items.Select(i => i.Id).ToHashSet();
         Crop.KeepDrafts(alive.Contains);
         Words.KeepDrafts(alive.Contains);
+        Fill.KeepDrafts(alive.Contains);
         Images.KeepThumbs(alive.Contains);
         BackInPicture();
         var newest = History.Items.FirstOrDefault(i => !i.Pinned)?.Id;
@@ -658,13 +796,23 @@ public partial class PanelWindow : Window
         if (_mode != mode)
         {
             Crop.Release();
-            Words.Release();
+            Fill.Release();
+
+            // 変数を埋めている間は、戻ったときに続きから直せるよう、磨く画面をそのままにしておく
+            if (!(mode == Mode.Fill && _mode == Mode.Words) && !(mode == Mode.Words && _mode == Mode.Fill))
+            {
+                Words.Release();
+            }
         }
 
         _mode = mode;
+
+        // 文字を磨く画面は下に道具が並ぶので、通知は上に出す
+        ToastBox.VerticalAlignment = mode == Mode.Words ? VerticalAlignment.Top : VerticalAlignment.Bottom;
         Pick.Visibility = Show(Mode.Pick);
         Crop.Visibility = Show(Mode.Crop);
         Words.Visibility = Show(Mode.Words);
+        Fill.Visibility = Show(Mode.Fill);
         Options.Visibility = Show(Mode.Options);
         if (IsVisible)
         {
@@ -693,6 +841,9 @@ public partial class PanelWindow : Window
             case Mode.Words:
                 Words.FocusEditor();
                 break;
+            case Mode.Fill:
+                Fill.FocusAgain();
+                break;
         }
     }
 
@@ -712,7 +863,7 @@ public partial class PanelWindow : Window
     {
         Mode.Crop => new PanelSize(940, 720),
         Mode.Words => new PanelSize(680, 600),
-        Mode.Options => new PanelSize(470, 600),
+        Mode.Options or Mode.Fill => new PanelSize(470, 600),
         _ => new PanelSize(430, 600),
     };
 
@@ -735,7 +886,7 @@ public partial class PanelWindow : Window
         var (minWidth, minHeight) = _mode switch
         {
             Mode.Crop => (620, 420),
-            Mode.Words => (440, 320),
+            Mode.Words => (480, 440),
             Mode.Options => (420, 320),
             _ => (360, 320),
         };
@@ -787,7 +938,18 @@ public partial class PanelWindow : Window
         CloseHint();
         if (_hintOwner is { IsVisible: true, IsMouseOver: true, ToolTip: string text } owner)
         {
-            _hint = new ToolTip { Content = text, PlacementTarget = owner, Placement = PlacementMode.Mouse, IsOpen = true };
+            // 2行目があれば、名前を太くして説明と分ける
+            var lines = text.Split('\n', 2);
+            var content = new TextBlock { Text = lines[0] };
+            if (lines.Length > 1)
+            {
+                content.Text = "";
+                content.Inlines.Add(new Run(lines[0]) { FontWeight = FontWeights.SemiBold });
+                content.Inlines.Add(new LineBreak());
+                content.Inlines.Add(new Run(lines[1]));
+            }
+
+            _hint = new ToolTip { Content = content, PlacementTarget = owner, Placement = PlacementMode.Mouse, IsOpen = true };
         }
     }
 

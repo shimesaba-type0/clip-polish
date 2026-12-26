@@ -33,13 +33,42 @@
     <Setter Property="Background" Value="{DynamicResource Field}" />
     <Setter Property="Foreground" Value="{DynamicResource Ink}" />
     <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}" />
+    <Setter Property="FontSize" Value="13" />
     <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="MinHeight" Value="38" />
-    <Setter Property="Padding" Value="13,0" />
+    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="Padding" Value="11,0" />
     <Setter Property="Cursor" Value="Hand" />
     <Style.Triggers>
       <Trigger Property="IsMouseOver" Value="True">
         <Setter Property="Background" Value="{DynamicResource Clear}" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <!-- 欄のとなりに並べる小さなボタン -->
+  <Style x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource AltButton}">
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Padding" Value="9,0" />
+    <Setter Property="Margin" Value="0,0,6,6" />
+  </Style>
+
+  <Style x:Key="SmallToggle" TargetType="ToggleButton">
+    <Setter Property="Template" Value="{StaticResource FlatButton}" />
+    <Setter Property="Background" Value="{DynamicResource Field}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="Padding" Value="9,0" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter Property="Background" Value="{DynamicResource Clear}" />
+      </Trigger>
+      <Trigger Property="IsChecked" Value="True">
+        <Setter Property="Background" Value="{DynamicResource Accent}" />
+        <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
       </Trigger>
     </Style.Triggers>
   </Style>
@@ -59,6 +88,25 @@
     <Setter Property="Width" Value="40" />
     <Setter Property="Height" Value="40" />
     <Setter Property="Padding" Value="0" />
+  </Style>
+
+  <!-- 選んだ行に並べるボタン。どれもアイコンだけの同じ大きさで、名前とキーはヒントに出す -->
+  <Style x:Key="RowButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+    <Setter Property="Width" Value="34" />
+    <Setter Property="Height" Value="34" />
+    <Setter Property="Margin" Value="0,0,6,0" />
+    <Setter Property="Focusable" Value="False" />
+  </Style>
+
+  <!-- その中でいちばん使う「貼る」 -->
+  <Style x:Key="RowGoButton" TargetType="Button" BasedOn="{StaticResource RowButton}">
+    <Setter Property="Background" Value="{DynamicResource Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter Property="Background" Value="{DynamicResource Accent}" />
+      </Trigger>
+    </Style.Triggers>
   </Style>
 
   <!-- ウィンドウを開いたままにするピン。切れているときは傾いた線画、入っているときは立って塗りつぶされる -->
@@ -100,14 +148,12 @@
     </Style.Triggers>
   </Style>
 
-  <!-- キーの名前。ボタンの中に添える -->
-  <Style x:Key="KeyCap" TargetType="Border">
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="BorderBrush" Value="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}" />
-    <Setter Property="CornerRadius" Value="4" />
-    <Setter Property="Padding" Value="5,1" />
-    <Setter Property="Margin" Value="8,0,0,0" />
-    <Setter Property="Opacity" Value="0.75" />
+  <!-- キーの名前。ボタンや欄のとなりに、薄い小さな文字で添える -->
+  <Style x:Key="KeyName" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="Margin" Value="6,0,0,0" />
+    <Setter Property="Opacity" Value="0.78" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
 

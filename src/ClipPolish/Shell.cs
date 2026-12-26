@@ -160,7 +160,7 @@ internal sealed class Shell : IDisposable
         }
 
         // 呼べないとわかっているなら、待たせずに知らせる
-        if (seconds > 0 && ClipPolish.Capture.Missing(Settings) is null)
+        if (seconds > 0 && ClipPolish.Capture.Problem(Settings) is null)
         {
             var countdown = new CountdownWindow(seconds);
             _countdown = countdown;

@@ -41,7 +41,7 @@ jobs:
         id: ver
         shell: pwsh
         run: |
-          # Directory.Build.props の3桁 + 実行番号。例: 0.1.0.12
+          # Directory.Build.props の3桁 + 実行番号。例: 0.2.0.40
           $base = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
           if ($base -notmatch '^\d+\.\d+\.\d+$') { Write-Error "Directory.Build.props の Version は 0.1.0 のような3桁にしてください: $base"; exit 1 }
           $ver = "$base.${{ github.run_number }}"

@@ -19,6 +19,8 @@ internal static class Program
     private const int Ctrl = 0x11, Alt = 0x12, Shift = 0x10, Enter = 0x0D, Tab = 0x09, Esc = 0x1B;
     private const int Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28, Delete = 0x2E, Comma = 0xBC;
 
+    private const int Back = 0x08, Space = 0x20, End = 0x23, Home = 0x24, Semicolon = 0xBA, Minus = 0xBD;
+
     private const string StayName = "ウィンドウを開いたままにする";
     private const string SecondTitle = "2つ目の貼り先";
 
@@ -78,12 +80,17 @@ internal static class Program
             DeleteAndUndo();
             LongText();
             EditText();
+            LineTools();
+            JoinTool();
+            Snippets();
+            SmallEditor();
             SettingsScreen();
             PinsSurvive();
             SecondLaunch();
             LongUse();
             CaptureApps();
             CaptureButton();
+            OldFlameshot();
             MoveWindow();
             ResizeWindow();
             StayOpen();
@@ -186,7 +193,7 @@ internal static class Program
         var fit = acts.All(b => !b.IsEmpty && b.Width > 20 && b.Left >= r.Left && b.Right <= r.Right && b.Bottom <= r.Bottom);
         var apart = acts.All(a => acts.Count(b => a.Left < b.Right && b.Left < a.Right && a.Top < b.Bottom && b.Top < a.Bottom) == 1);
         Check($"{name}がパネルに収まる", fit && apart, string.Join(" / ", acts));
-        Check($"{name}に Shift+Enter と書いてある", Find("Shift+Enter", ControlType.Text) is not null);
+        Check($"{name}が、同じ大きさで1行に並ぶ", acts.All(b => Math.Abs(b.Top - acts[0].Top) < 1 && Math.Abs(b.Width - acts[0].Width) < 1 && Math.Abs(b.Height - acts[0].Height) < 1), string.Join(" / ", acts));
     }
 
     private static void ImageCrop()
@@ -412,6 +419,251 @@ internal static class Program
         Check("直した文字が貼れる", Wait(() => On(() => _plain.Text).ToLowerInvariant() == "first\r\nsecondabc"), On(() => _plain.Text));
     }
 
+    /// <summary>各行の頭と末尾に足す。</summary>
+    private static void LineTools()
+    {
+        const string source = "alpha\r\nbravo\r\n\r\ncharlie";
+        Copy(() => Clipboard.SetText(source));
+        Focus(_plain);
+        On(() => _plain.Clear());
+        Open();
+        Press(Tab);
+        Thread.Sleep(300);
+        ToolsFit("文字を磨く画面");
+        Check("何もしていなければ、元に戻すは押せない", Wait(() => !Enabled("元に戻す") && !Enabled("やり直す")));
+        Chord(Alt, 'H');
+        Press(Minus);
+        Press(Space);
+        Edited("行頭の欄に打つそばから、空の行のほかに付く", "- alpha\r\n- bravo\r\n\r\n- charlie");
+        Press(Back);
+        Press(Back);
+        Edited("欄を空にすると元どおりになる", source);
+        Press(Minus);
+        Press(Space);
+        Chord(Ctrl, 'Z');
+        Edited("何文字打っても、1回で元に戻る", source);
+        Check("戻すと欄も空になる", Value("行頭に足す文字").Length == 0, Value("行頭に足す文字"));
+        Check("元に戻した後は、やり直すだけが押せる", Wait(() => !Enabled("元に戻す") && Enabled("やり直す")));
+        Invoke("やり直す");
+        Edited("やり直すと、また付く", "- alpha\r\n- bravo\r\n\r\n- charlie");
+        Invoke("元に戻す");
+        Edited("ボタンでも元に戻る", source);
+
+        Check("番号の欄は、番号を書くまで出ない", Find("番号の始まり", ControlType.Edit) is null);
+        Set("行頭に足す文字", "SW-%3n ");
+        Edited("番号が付く", "SW-001 alpha\r\nSW-002 bravo\r\n\r\nSW-003 charlie");
+        Set("番号の始まり", "98");
+        Set("番号をいくつずつ増やすか", "2");
+        Edited("途中の番号から、飛ばして数える", "SW-098 alpha\r\nSW-100 bravo\r\n\r\nSW-102 charlie");
+        Shot("12-lines");
+        ToolsFit("番号の欄が出ているとき");
+        Toggle("カウントダウン");
+        Edited("カウントダウンは、最後の行が1になる", "SW-003 alpha\r\nSW-002 bravo\r\n\r\nSW-001 charlie");
+        Invoke("ひな形 番号");
+        Invoke("ひな形 番号");
+        Edited("ひな形をもう一度押すと外れる", source);
+
+        // 1行目だけを選んで足す
+        Find("貼る前の文字", ControlType.Edit)!.SetFocus();
+        Chord(Ctrl, Home);
+        Chord(Shift, Down);
+        Chord(Alt, 'E');
+        Press(Semicolon);
+        Edited("選んだ行だけに付く", "alpha;\r\nbravo\r\n\r\ncharlie");
+        Check("選んだ行に足していると書いてある", Find("選んだ1行に足しています", ControlType.Text) is not null, string.Join("|", Texts()));
+        Chord(Ctrl, Enter);
+        Check("足した文字が貼れる", Wait(() => On(() => _plain.Text) == "alpha;\r\nbravo\r\n\r\ncharlie"), On(() => _plain.Text));
+    }
+
+    /// <summary>文の途中で切れた改行をつなぐ。</summary>
+    private static void JoinTool()
+    {
+        const string source = "本日の作業は予定どおりに進み、夕方までにすべて終わる見込みが出ま\r\nした。\r\n\r\n・ルーター\r\n・スイッチ";
+        const string joined = "本日の作業は予定どおりに進み、夕方までにすべて終わる見込みが出ました。\r\n\r\n・ルーター\r\n・スイッチ";
+        Copy(() => Clipboard.SetText(source));
+        Open();
+        Press(Tab);
+        Thread.Sleep(300);
+        Chord(Alt, 'J');
+        Edited("文の途中の改行だけをつなぐ", joined);
+        Shot("12-join");
+        Chord(Ctrl, 'Z');
+        Edited("つないだ改行を元に戻せる", source);
+        Find("貼る前の文字", ControlType.Edit)!.SetFocus();
+        Chord(Ctrl, End);
+        Chord(Shift, Up);
+        Chord(Alt, 'J');
+        Edited("行を選ぶと、箇条書きでもつなぐ", source.Replace("・ルーター\r\n", "・ルーター"));
+        Press(Esc);
+        Press(Esc);
+        Wait(() => !Visible());
+    }
+
+    /// <summary>変数の付いた定型文を作り、埋めて貼る。</summary>
+    private static void Snippets()
+    {
+        Copy(() => Clipboard.SetText("本社の点検は 10時 から"));
+        Focus(_plain);
+        On(() => _plain.Clear());
+        Open();
+        Press(Tab);
+        Thread.Sleep(300);
+        Chord(Ctrl, Home);
+        Down_(Shift);
+        Press(Right);
+        Press(Right);
+        Up_(Shift);
+        Chord(Alt, 'V');
+        Chord(Alt, 'V');
+        Edited("選んだ文字が、変数の初めの値になる。2回押しても重ならない", "{{変数1:本社}}の点検は 10時 から");
+        var toast = Find("ここはもう変数です。名前を打ち直せます", ControlType.Text)?.Current.BoundingRectangle ?? System.Windows.Rect.Empty;
+        var keep = Find("定型文に保存", ControlType.Button)!.Current.BoundingRectangle;
+        Check("通知が、次に押すボタンに重ならない", !toast.IsEmpty && !toast.IntersectsWith(keep), $"{toast} / {keep}");
+        Press('P');
+        Press('L');
+        Edited("続けて名前を打てる", "{{pl:本社}}の点検は 10時 から");
+        Shot("12-variable");
+        Chord(Ctrl, 'S');
+        Thread.Sleep(200);
+        Press(Esc);
+        CheckRows("定型文がピンに増え、元の履歴も残る", "本社の点検は 10時 から", "本社の点検は 10時 から");
+        Check("変数があると書いてある", Texts().Any(t => t.Contains("変数あり")), string.Join("|", Texts()));
+
+        Chord(Alt, '1');
+        Press(Enter);
+        Check("貼る前に、変数を聞く", Wait(() => Find("pl", ControlType.Edit) is not null) && Value("pl") == "本社" && On(() => _plain.Text) == "");
+        Thread.Sleep(200);
+        Press('H');
+        Press('Q');
+        Check("埋めた文がその場で見える", Wait(() => Texts().Any(t => t.StartsWith("hqの点検は"))), string.Join("|", Texts()));
+        Shot("12-fill");
+        Press(Enter);
+        Check("埋めて貼れる", Wait(() => On(() => _plain.Text) == "hqの点検は 10時 から"), On(() => _plain.Text));
+
+        On(() => _plain.Clear());
+        Open();
+        Chord(Alt, '1');
+        Press(Enter);
+        Check("前に入れた値を覚えている", Wait(() => Find("pl", ControlType.Edit) is not null) && Value("pl") == "hq");
+        Check("全部埋まっていれば、Enter で貼ると書いてある", Find("Enter で貼る", ControlType.Text) is not null, string.Join("|", Texts()));
+        Press(End);
+        Press('X');
+        On(() => _form.Activate());
+        Thread.Sleep(200);
+        Chord(Ctrl, Alt, 'V');
+        Thread.Sleep(400);
+        Press('Y');
+        Check("ほかの窓から戻っても、続きから打てる", Wait(() => Value("pl") == "hqxy"), Value("pl"));
+        Press(Esc);
+        Check("Esc で一覧に戻る", Wait(() => Rows().Count > 0) && Visible());
+        Press(Esc);
+        Wait(() => !Visible());
+
+        Check("定型文の中身がそのまま書かれていない", File.ReadAllBytes(Path.Combine(_data, "pins.dat")) is var pins
+            && pins.AsSpan().IndexOf(Encoding.UTF8.GetBytes("点検")) < 0 && pins.AsSpan().IndexOf(Encoding.Unicode.GetBytes("点検")) < 0);
+        _app!.Kill();
+        _app.WaitForExit();
+        StartApp();
+        Copy(() => Clipboard.SetText("hosts: {{ inventory }}"));
+        Focus(_plain);
+        Open();
+        CheckRows("起動し直しても定型文は残る", "本社の点検は 10時 から", "hosts: {{ inventory }}");
+        Press(Enter);
+        Check("コピーしただけの {{ }} は、聞かずにそのまま貼る", Wait(() => On(() => _plain.Text) == "hosts: {{ inventory }}"), On(() => _plain.Text));
+
+        // 上書きと、磨く画面から聞くとき
+        On(() => _plain.Clear());
+        Open();
+        Chord(Alt, '1');
+        Press(Tab);
+        Thread.Sleep(300);
+        Press('X');
+        Chord(Ctrl, 'S');
+        Check("変えたら上書きでき、上書きした後は押せない", Wait(() => !Enabled("上書き保存")));
+        Chord(Ctrl, Enter);
+        Check("磨く画面から貼るときも聞く", Wait(() => Find("pl", ControlType.Edit) is not null) && Value("pl") == "本社");
+        Press(Esc);
+        Edited("Esc で磨く画面に戻る", "{{pl:本社}}の点検は 10時 からx");
+        Chord(Ctrl, Enter);
+        Wait(() => Find("pl", ControlType.Edit) is not null);
+        Thread.Sleep(200);
+        Invoke("埋めずに貼る");
+        Check("埋めずに、書いてあるとおりにも貼れる", Wait(() => On(() => _plain.Text) == "{{pl:本社}}の点検は 10時 からx"), On(() => _plain.Text));
+
+        // 後のテストのために片づける
+        On(() => _plain.Clear());
+        Open();
+        Check("上書きしても、ピンは増えない", Rows().Count(r => r.StartsWith("本社の点検")) == 1, string.Join("|", Rows()));
+        Chord(Alt, '1');
+        Press(Delete);
+        Press(Esc);
+        Wait(() => !Visible());
+    }
+
+    /// <summary>いちばん小さくしても使えること。磨いている間に元の項目が消えても、直した文字を失わないこと。</summary>
+    private static void SmallEditor()
+    {
+        var log = string.Join("\r\n", Enumerable.Range(0, 5000).Select(i => $"{i:0000} the quick brown fox jumps over the lazy dog"));
+        Copy(() => Clipboard.SetText(log));
+        Focus(_plain);
+        Open();
+        Press(Tab);
+        Thread.Sleep(800);
+        var clock = Stopwatch.StartNew();
+        Set("行頭に足す文字", "> ");
+        var first = clock.ElapsedMilliseconds;
+        Set("行頭に足す文字", ">> ");
+        Check($"5000行でも、足すのに待たされない ({first}、{clock.ElapsedMilliseconds - first} ミリ秒)", clock.ElapsedMilliseconds < 4000 && Value("貼る前の文字").StartsWith(">> 0000"));
+        Press(Esc);
+        Press(Esc);
+        Wait(() => !Visible());
+
+        Copy(() => Clipboard.SetText("one\r\ntwo"));
+        Open();
+        Press(Tab);
+        Thread.Sleep(300);
+        Set("行頭に足す文字", "%n ");
+        GetWindowRect(Panel(), out var r);
+        Drag(r.Right - 3, r.Bottom - 3, r.Left + 200, r.Top + 200);
+        Thread.Sleep(300);
+        Shot("12-small");
+        ToolsFit("いちばん小さくしたとき", 60);
+
+        // 同じ文字をコピーし直すと、磨いている元の項目は新しいものに入れ替わる
+        Copy(() => Clipboard.SetText("one\r\ntwo"));
+        Chord(Ctrl, Alt, 'V');
+        Thread.Sleep(400);
+        Press(Esc);
+        CheckRows("磨いている間に元が消えても、直した文字は残る", "1 one 2 two", "one two");
+        Press(Esc);
+        Wait(() => !Visible());
+    }
+
+    /// <summary>磨く画面の道具が、どれもパネルからはみ出さないことを確かめる。</summary>
+    private static void ToolsFit(string name, int room = 200)
+    {
+        GetWindowRect(Panel(), out var r);
+        var tools = new[] { "行頭に足す文字", "行末に足す文字", "ひな形 番号", "改行をつなぐ", "変数にする", "定型文に保存", "元に戻す", "やり直す" }
+            .Select(n => Find(n, null)?.Current.BoundingRectangle ?? System.Windows.Rect.Empty).ToArray();
+        Check($"{name}の道具がパネルに収まる", tools.All(b => !b.IsEmpty && b.Width > 20 && b.Left >= r.Left && b.Right <= r.Right && b.Bottom <= r.Bottom), string.Join(" / ", tools));
+        var editor = Find("貼る前の文字", ControlType.Edit)!.Current.BoundingRectangle;
+        Check($"{name}に、文を書く広さが残っている", editor.Height > room, editor.ToString());
+    }
+
+    private static void Edited(string name, string expected) =>
+        Check(name, Wait(() => Value("貼る前の文字") == expected), Value("貼る前の文字"));
+
+    private static string Value(string name) =>
+        Find(name, ControlType.Edit) is { } e ? ((ValuePattern)e.GetCurrentPattern(ValuePattern.Pattern)).Current.Value : "(ない)";
+
+    private static void Set(string name, string value) =>
+        ((ValuePattern)Find(name, ControlType.Edit)!.GetCurrentPattern(ValuePattern.Pattern)).SetValue(value);
+
+    private static bool Enabled(string button) => Find(button, ControlType.Button)?.Current.IsEnabled == true;
+
+    private static void Toggle(string name) =>
+        ((TogglePattern)Find(name, ControlType.Button)!.GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+
     private static void SettingsScreen()
     {
         Open();
@@ -543,7 +795,6 @@ internal static class Program
     private static void CaptureApps()
     {
         var log = Path.Combine(_data, "camera log.txt");
-        void Set(string name, string value) => ((ValuePattern)Find(name, ControlType.Edit)!.GetCurrentPattern(ValuePattern.Pattern)).SetValue(value);
         Focus(_plain);
         SetCursorPos(300, 60);
         Open();
@@ -573,11 +824,142 @@ internal static class Program
         _cameraLog = log;
     }
 
+    /// <summary>古くて呼べない Flameshot を選んだら、何も起きないまま終わらせずに知らせる。</summary>
+    private static void OldFlameshot()
+    {
+        const string message = "この Flameshot (12.1) は古く、撮った画像が履歴に載りません。13.2 以降に更新してください";
+        var folder = Directory.CreateDirectory(Path.Combine(_data, "flameshot")).FullName;
+        var exe = Path.Combine(folder, "flameshot.exe");
+        var log = Path.Combine(folder, "called.txt");
+        FakeFlameshot(exe, "12.1.0.0");
+        bool Told() => Wait(() => Visible() && Find(message, ControlType.Text) is not null);
+        void Away()
+        {
+            Press(Esc);
+            Thread.Sleep(200);
+            Press(Esc);
+            Wait(() => !Visible());
+        }
+
+        Focus(_plain);
+        SetCursorPos(300, 60);
+        Open();
+        Chord(Ctrl, Comma);
+        Thread.Sleep(400);
+        SelectChoice("Flameshot");
+        Check("古い Flameshot を選ぶと、設定の欄で知らせる", Wait(() => Texts().Any(t => t.StartsWith(message + "。") && t.Contains(exe))), string.Join("|", Texts()));
+        Shot("32-old-flameshot");
+        Away();
+
+        Chord(Ctrl, Alt, 'P');
+        Check("古い Flameshot で撮ろうとすると、知らせる", Told(), string.Join("|", Texts()));
+        Shot("33-old-flameshot-capture");
+        Away();
+        Chord(Ctrl, Alt, Shift, 'P');
+        Check("待ってから撮るときは、待ち始める前に知らせる", Told() && Countdown() == default, string.Join("|", Texts()));
+        Away();
+        Open();
+        Invoke("画面を撮る");
+        Check("カメラのボタンでも知らせる", Told(), string.Join("|", Texts()));
+        Check("古い Flameshot は呼ばない", !File.Exists(log), Read(log));
+
+        SelectChoice("その他");
+        var before = (Path: Value("撮影に使う exe の場所"), Arguments: Value("撮影に使う exe の引数"));
+        Set("撮影に使う exe の場所", exe);
+        Set("撮影に使う exe の引数", "gui");
+        Check("「その他」で選んでも知らせる", Wait(() => Find(message + "。", ControlType.Text) is not null), string.Join("|", Texts()));
+        Set("撮影に使う exe の引数", "");
+        Check("引数なしなら動くので、知らせない", Wait(() => Find(message + "。", ControlType.Text) is null));
+
+        FakeFlameshot(exe, "13.2.0.0");
+        SelectChoice("Flameshot");
+        Check("更新すれば、知らせが消える", Wait(() => Find(exe + " を使います。", ControlType.Text) is not null), string.Join("|", Texts()));
+        Away();
+        Chord(Ctrl, Alt, 'P');
+        Check("新しい Flameshot は、いつものボタンを出す形で呼ぶ", Wait(() => Read(log) == "gui", 10000), Read(log));
+        Open();
+        Chord(Ctrl, Comma);
+        Thread.Sleep(400);
+        Check("はじめは「いつものボタンを出す」が選ばれている", Selected("いつものボタンを出す") && !Selected("確定したらコピー") && Value("Flameshot の引数") == "gui");
+        SelectChoice("確定したらコピー");
+        Check("呼び方を選ぶと、引数の欄に入る", Wait(() => Value("Flameshot の引数") == "gui --clipboard"), Value("Flameshot の引数"));
+        Check("呼び方を変えると、説明も変わる", Wait(() => Texts().Any(t => t.StartsWith("Enter かチェックのボタンで、"))), string.Join("|", Texts()));
+        Find("Flameshot の引数", ControlType.Edit)!.SetFocus();
+        Thread.Sleep(200);
+        Shot("34-flameshot-style");
+        Away();
+        File.Delete(log);
+        Chord(Ctrl, Alt, 'P');
+        Check("「確定したらコピー」では、クリップボードへ入れさせる", Wait(() => Read(log) == "gui --clipboard", 10000), Read(log));
+        Open();
+        Chord(Ctrl, Comma);
+        Thread.Sleep(400);
+        Set("Flameshot の引数", "gui --delay 100");
+        Check("引数を書き換えると、どちらの呼び方も選ばれていない", Wait(() => !Selected("いつものボタンを出す") && !Selected("確定したらコピー")));
+        Away();
+        File.Delete(log);
+        Chord(Ctrl, Alt, 'P');
+        Check("Flameshot を、書き換えた引数で呼ぶ", Wait(() => Read(log) == "gui --delay 100", 10000), Read(log));
+        Open();
+        Chord(Ctrl, Comma);
+        Thread.Sleep(400);
+        Find("Flameshot の引数", ControlType.Edit)!.SetFocus();
+        Set("Flameshot の引数", "");
+        Check("引数を消している間は、欄を書き換えない", Wait(() => Selected("いつものボタンを出す")) && Value("Flameshot の引数") == "", Value("Flameshot の引数"));
+        Find("いつものボタンを出す", ControlType.RadioButton)!.SetFocus();
+        Check("引数を空にして離れると、gui に戻る", Wait(() => Value("Flameshot の引数") == "gui"), Value("Flameshot の引数"));
+        Away();
+
+        // 後のテストのために、元のアプリに戻す
+        Open();
+        Chord(Ctrl, Comma);
+        Thread.Sleep(400);
+        SelectChoice("その他");
+        Set("撮影に使う exe の場所", before.Path);
+        Set("撮影に使う exe の引数", before.Arguments);
+        Away();
+    }
+
+    /// <summary>
+    /// Flameshot の代わり。版だけを本物に似せ、呼ばれた引数を書き残す。引数がなければ、常駐するふりをしてしばらく動く。
+    /// Windows に入っている C# コンパイラーで、その場で作る。
+    /// </summary>
+    private static void FakeFlameshot(string exe, string version)
+    {
+        var source = Path.ChangeExtension(exe, ".cs");
+        File.WriteAllText(source, $$"""
+            using System.Windows.Forms;
+            [assembly: System.Reflection.AssemblyFileVersion("{{version}}")]
+            static class Program
+            {
+                static void Main(string[] args)
+                {
+                    if (args.Length > 0)
+                    {
+                        System.IO.File.WriteAllText(System.IO.Path.Combine(Application.StartupPath, "called.txt"), string.Join(" ", args));
+                        return;
+                    }
+
+                    var timer = new Timer { Interval = 4000 };
+                    timer.Tick += delegate { Application.Exit(); };
+                    timer.Start();
+                    Application.Run();
+                }
+            }
+            """);
+        var compiler = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"Microsoft.NET\Framework64\v4.0.30319\csc.exe");
+        using var p = Process.Start(new ProcessStartInfo(compiler, $"/nologo /target:winexe /out:\"{exe}\" /r:System.Windows.Forms.dll \"{source}\"") { UseShellExecute = false })!;
+        p.WaitForExit();
+        if (p.ExitCode != 0 || FileVersionInfo.GetVersionInfo(exe).FileVersion != version)
+        {
+            throw new InvalidOperationException("Flameshot の代わりを作れません");
+        }
+    }
+
     /// <summary>パネルのボタンと、待っている間の残り秒数。CaptureApps で選んだ代わりのアプリで確かめる。</summary>
     private static void CaptureButton()
     {
         var log = _cameraLog;
-        void Set(string name, string value) => ((ValuePattern)Find(name, ControlType.Edit)!.GetCurrentPattern(ValuePattern.Pattern)).SetValue(value);
         string Delay() => ((ValuePattern)Find("撮るまで待つ秒数", ControlType.Edit)!.GetCurrentPattern(ValuePattern.Pattern)).Current.Value;
         IntPtr form = On(() => _form.Handle);
         bool Taken(int milliseconds = 10000) => Wait(() => Read(log) == "one|two three", milliseconds);
@@ -928,6 +1310,18 @@ internal static class Program
         var b = Now();
         Check("右下の角をドラッグすると大きくなる", Near(b.W, a.W + 90) && Near(b.H, a.H + 50) && (a.X, a.Y) == (b.X, b.Y), $"{a} → {b}");
         Shot("25-resized");
+        foreach (var (button, hint) in new[]
+        {
+            ("貼る", "貼る (Enter)\nそのまま貼り付ける"),
+            ("書式なしで貼る", "書式なしで貼る (Shift+Enter)\n色や太字を外し、文字だけ貼る"),
+            ("磨く", "磨く (Tab)\n貼る前に手直しする"),
+            ("ピン留め (Alt+P)", "ピン留め (Alt+P)\nいつも上に置き、電源を切っても残す"),
+            ("消す", "消す (Delete)\n一覧から消す。すぐなら元に戻せる"),
+        })
+        {
+            HintAfterOneSecond(button, button, Find(button, ControlType.Button)!.Current.BoundingRectangle, hint);
+        }
+
         Press(Esc);
         Wait(() => !Visible());
         SetCursorPos(300, 60);
@@ -1199,6 +1593,9 @@ internal static class Program
     {
         var start = new ProcessStartInfo(_exe) { UseShellExecute = false };
         start.Environment["CLIP_POLISH_DATA"] = _data;
+
+        // OldFlameshot が置く Flameshot の代わりを、PATH から見つけさせる
+        start.Environment["PATH"] = Path.Combine(_data, "flameshot") + ";" + Environment.GetEnvironmentVariable("PATH");
         return Process.Start(start)!;
     }
 
@@ -1295,6 +1692,9 @@ internal static class Program
             Check($"「{name}」がある", false);
         }
     }
+
+    private static bool Selected(string name) =>
+        Find(name, ControlType.RadioButton) is { } b && ((SelectionItemPattern)b.GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected;
 
     private static IntPtr Panel() => FindWindow(null, "clip polish");
 

@@ -32,6 +32,7 @@ public sealed class Row(ClipItem item, string query, string header, string heade
             if (item.App.Length > 0) parts.Add(item.App);
             parts.Add(item.Pinned ? "消えません" : Ago.Of(item.At, DateTimeOffset.Now));
             if (item.Kind == ClipKind.Image) parts.Add($"{item.PixelWidth} × {item.PixelHeight}");
+            if (item.IsTemplate) parts.Add("変数あり");
             return string.Join("・", parts);
         }
     }
@@ -57,7 +58,12 @@ public sealed class Row(ClipItem item, string query, string header, string heade
     public Visibility BigTextVisibility => Show(item.Kind != ClipKind.Image && (item.Label != item.Text || item.Text.Length > 34));
     public Visibility PlainVisibility => Show(item.HasFormatting || item.Kind == ClipKind.File);
     public Visibility PolishVisibility => Show(item.Kind != ClipKind.File);
-    public string PinTip => item.Pinned ? "ピンを外す (Alt+P)" : "ピン留め (Alt+P)";
+    public string PinName => item.Pinned ? "ピンを外す (Alt+P)" : "ピン留め (Alt+P)";
+
+    // ヒントは、1行目が名前とキー、2行目が忘れたときのための説明
+    public string PinTip => $"{PinName}\n{(item.Pinned ? "ふつうの履歴に戻す" : "いつも上に置き、電源を切っても残す")}";
+    public string PasteTip => $"貼る (Enter)\n{(item.IsTemplate ? "変数を埋めてから貼り付ける" : "そのまま貼り付ける")}";
+    public string PlainTip => $"書式なしで貼る (Shift+Enter)\n{(item.Kind == ClipKind.File ? "ファイルの場所を文字で貼る" : "色や太字を外し、文字だけ貼る")}";
 
     public void UpdateTime() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Sub)));
 
