@@ -48,6 +48,19 @@ public partial class SettingsView : UserControl
             s.CaptureWith = v;
             UpdateCaptureApp();
         });
+        foreach (var (arguments, name) in new[] { (CaptureCommand.FlameshotButtons, "いつものボタンを出す"), (CaptureCommand.FlameshotCopy, "確定したらコピー") })
+        {
+            var b = new RadioButton { Content = name, Tag = arguments, GroupName = nameof(FlameshotChoices), Style = (Style)FindResource("Segment") };
+            b.Checked += (_, _) => FlameshotArgumentsBox.Text = _loading ? FlameshotArgumentsBox.Text : arguments;
+            FlameshotChoices.Children.Add(b);
+        }
+
+        FlameshotArgumentsBox.TextChanged += (_, _) => Change(s =>
+        {
+            s.FlameshotArguments = CaptureCommand.FlameshotArguments(FlameshotArgumentsBox.Text);
+            UpdateCaptureApp();
+        });
+        FlameshotArgumentsBox.LostKeyboardFocus += (_, _) => FlameshotArgumentsBox.Text = _panel.Settings.FlameshotArguments;
         FlameshotButton.Click += (_, _) => Browse(path => _panel.Settings.FlameshotPath = path);
         OtherButton.Click += (_, _) => Browse(path => _panel.Settings.CapturePath = path);
         OtherPathBox.TextChanged += (_, _) => Change(s =>
@@ -80,6 +93,7 @@ public partial class SettingsView : UserControl
         CaptureKeyBox.Text = s.CaptureKey;
         DelayedKeyBox.Text = s.DelayedCaptureKey;
         Check(CaptureChoices, s.CaptureWith);
+        FlameshotArgumentsBox.Text = s.FlameshotArguments;
         OtherPathBox.Text = s.CapturePath;
         OtherArgumentsBox.Text = s.CaptureArguments;
         UpdateCaptureApp();
@@ -123,6 +137,22 @@ public partial class SettingsView : UserControl
         var old = found is null ? null : Capture.TooOld(found);
         FlameshotNote.Text = found is null ? "flameshot.exe が見つかりません。場所を選んでください。"
             : old is null ? $"{found.Exe} を使います。" : $"{old}。\n{found.Exe}";
+        FlameshotArgumentsNote.Text = s.FlameshotArguments switch
+        {
+            CaptureCommand.FlameshotButtons => "Ctrl+C かコピーのボタンで、履歴に載ります。Ctrl+S なら、ファイルに保存できます。",
+            CaptureCommand.FlameshotCopy => "Enter かチェックのボタンで、履歴に載ります。コピー、保存、ピン留めのボタンは出ません。",
+            _ => "書いたとおりの引数で呼びます。クリップボードに入った画像は、履歴に載ります。",
+        };
+
+        // 書いている途中の欄を書き換えないよう、選んだ印だけを引数に合わせる
+        var loading = _loading;
+        _loading = true;
+        foreach (var b in FlameshotChoices.Children.OfType<RadioButton>())
+        {
+            b.IsChecked = s.FlameshotArguments.Equals(b.Tag);
+        }
+
+        _loading = loading;
         OtherNote.Text = s.CapturePath.Trim().Length == 0 ? "使う exe を選んでください。"
             : found is null ? "この場所に exe がありません。"
             : old is null ? "" : $"{old}。";

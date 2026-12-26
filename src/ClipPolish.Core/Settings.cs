@@ -54,6 +54,7 @@ public sealed class Settings
 
     /// <summary>flameshot.exe の場所。空なら、ふつう入っている場所から探す。</summary>
     public string FlameshotPath { get; set; } = "";
+    public string FlameshotArguments { get; set; } = CaptureCommand.FlameshotButtons;
 
     /// <summary>「その他」で呼ぶ exe と引数。</summary>
     public string CapturePath { get; set; } = "";
@@ -88,6 +89,7 @@ public sealed class Settings
         if (!Hotkey.TryParse(DelayedCaptureKey, out _)) DelayedCaptureKey = d.DelayedCaptureKey;
         ExcludedApps ??= d.ExcludedApps;
         if (!Enum.IsDefined(CaptureWith)) CaptureWith = d.CaptureWith;
+        FlameshotArguments = CaptureCommand.FlameshotArguments(FlameshotArguments);
         FlameshotPath ??= "";
         CapturePath ??= "";
         CaptureArguments ??= "";

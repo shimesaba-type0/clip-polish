@@ -10,10 +10,14 @@ public class CaptureCommandTests
     private static readonly string B = Path.Combine(Root, "b", "flameshot.exe");
 
     [Fact]
-    public void Flameshot_は最初に見つかった場所を使い_クリップボードへ入れさせる()
+    public void Flameshot_は最初に見つかった場所を使い_書いた引数で呼ぶ()
     {
         var s = new Settings { CaptureWith = CaptureApp.Flameshot };
-        Assert.Equal(new CaptureCommand(B, "gui --clipboard"), CaptureCommand.For(s, [A, B], p => p == B));
+        Assert.Equal(new CaptureCommand(B, "gui"), CaptureCommand.For(s, [A, B], p => p == B));
+        s.FlameshotArguments = " gui --path \"C:\\my shots\" ";
+        Assert.Equal(new CaptureCommand(B, "gui --path \"C:\\my shots\""), CaptureCommand.For(s, [A, B], p => p == B));
+        s.FlameshotArguments = " ";
+        Assert.Equal(new CaptureCommand(B, "gui"), CaptureCommand.For(s, [A, B], p => p == B));
         Assert.Null(CaptureCommand.For(s, [A, B], _ => false));
     }
 
@@ -66,10 +70,12 @@ public class CaptureCommandTests
     [Fact]
     public void 撮影の設定が残り_おかしな値は既定に戻る()
     {
-        var s = new Settings { CaptureWith = CaptureApp.Other, CapturePath = A, CaptureArguments = "gui" };
+        var s = new Settings { CaptureWith = CaptureApp.Other, CapturePath = A, CaptureArguments = "gui", FlameshotArguments = "gui --clipboard" };
         var again = Settings.Parse(s.ToJson());
         Assert.Equal((CaptureApp.Other, A, "gui"), (again.CaptureWith, again.CapturePath, again.CaptureArguments));
-        var broken = Settings.Parse("""{ "CaptureWith": 9, "FlameshotPath": null, "CapturePath": null, "CaptureArguments": null }""");
+        Assert.Equal("gui --clipboard", again.FlameshotArguments);
+        var broken = Settings.Parse("""{ "CaptureWith": 9, "FlameshotArguments": null, "FlameshotPath": null, "CapturePath": null, "CaptureArguments": null }""");
         Assert.Equal((CaptureApp.SnippingTool, "", "", ""), (broken.CaptureWith, broken.FlameshotPath, broken.CapturePath, broken.CaptureArguments));
+        Assert.Equal("gui", broken.FlameshotArguments);
     }
 }

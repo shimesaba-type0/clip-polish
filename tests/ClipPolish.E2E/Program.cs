@@ -69,6 +69,12 @@ internal static class Program
         try
         {
             var clock = Stopwatch.StartNew();
+            if (Environment.GetEnvironmentVariable("TRY_FLAMESHOT") is { } real) // 一時的
+            {
+                TryFlameshot(real);
+                return;
+            }
+
             StartApp();
             Note($"起動して受け付けるまで {clock.ElapsedMilliseconds} ミリ秒");
             Text();
@@ -824,6 +830,53 @@ internal static class Program
         _cameraLog = log;
     }
 
+    private static void TryFlameshot(string exe) // 一時的
+    {
+        File.WriteAllText(Path.Combine(_data, "settings.json"), $$"""{ "CaptureWith": "Flameshot", "FlameshotPath": {{System.Text.Json.JsonSerializer.Serialize(exe)}} }""");
+        StartApp();
+        var step = 0;
+        void Round(string arguments, string size, params int[] keys)
+        {
+            step++;
+            Copy(() => Clipboard.SetText($"marker {step}"));
+            Open();
+            Chord(Ctrl, Comma);
+            Thread.Sleep(400);
+            Set("Flameshot の引数", arguments);
+            Press(Esc);
+            Thread.Sleep(200);
+            Press(Esc);
+            Wait(() => !Visible());
+            Focus(_plain);
+            Chord(Ctrl, Alt, 'P');
+            Thread.Sleep(5000);
+            Shot($"f{step}-1");
+            var w = 200 + step * 50;
+            Drag(300, 250, 300 + w, 450);
+            Thread.Sleep(800);
+            Shot($"f{step}-2");
+            Chord(keys);
+            Thread.Sleep(2500);
+            Shot($"f{step}-3");
+            Open();
+            Note($"REAL {arguments} + {size}: 幅 {w} / {string.Join("|", Rows().Take(3))} / {string.Join("|", Texts().Take(8))}");
+            Shot($"f{step}-4");
+            Press(Esc);
+            Wait(() => !Visible());
+            for (var i = 0; i < 3; i++)
+            {
+                Press(Esc);
+                Thread.Sleep(300);
+            }
+        }
+
+        Round("gui", "Ctrl+C", Ctrl, 'C');
+        Round("gui --clipboard", "Enter", Enter);
+        Round("gui", "Ctrl+C (2回目)", Ctrl, 'C');
+        Round("gui", "Enter", Enter);
+        Round("gui", "Ctrl+S", Ctrl, 'S');
+    }
+
     /// <summary>古くて呼べない Flameshot を選んだら、何も起きないまま終わらせずに知らせる。</summary>
     private static void OldFlameshot()
     {
@@ -876,7 +929,39 @@ internal static class Program
         Check("更新すれば、知らせが消える", Wait(() => Find(exe + " を使います。", ControlType.Text) is not null), string.Join("|", Texts()));
         Away();
         Chord(Ctrl, Alt, 'P');
-        Check("新しい Flameshot は呼ぶ", Wait(() => Read(log) == "gui --clipboard", 10000), Read(log));
+        Check("新しい Flameshot は、いつものボタンを出す形で呼ぶ", Wait(() => Read(log) == "gui", 10000), Read(log));
+        Open();
+        Chord(Ctrl, Comma);
+        Thread.Sleep(400);
+        Check("はじめは「いつものボタンを出す」が選ばれている", Selected("いつものボタンを出す") && !Selected("確定したらコピー") && Value("Flameshot の引数") == "gui");
+        SelectChoice("確定したらコピー");
+        Check("呼び方を選ぶと、引数の欄に入る", Wait(() => Value("Flameshot の引数") == "gui --clipboard"), Value("Flameshot の引数"));
+        Check("呼び方を変えると、説明も変わる", Wait(() => Texts().Any(t => t.StartsWith("Enter かチェックのボタンで、"))), string.Join("|", Texts()));
+        Find("確定したらコピー", ControlType.RadioButton)!.SetFocus();
+        Thread.Sleep(200);
+        Shot("34-flameshot-style");
+        Away();
+        File.Delete(log);
+        Chord(Ctrl, Alt, 'P');
+        Check("「確定したらコピー」では、クリップボードへ入れさせる", Wait(() => Read(log) == "gui --clipboard", 10000), Read(log));
+        Open();
+        Chord(Ctrl, Comma);
+        Thread.Sleep(400);
+        Set("Flameshot の引数", "gui --delay 100");
+        Check("引数を書き換えると、どちらの呼び方も選ばれていない", Wait(() => !Selected("いつものボタンを出す") && !Selected("確定したらコピー")));
+        Away();
+        File.Delete(log);
+        Chord(Ctrl, Alt, 'P');
+        Check("Flameshot を、書き換えた引数で呼ぶ", Wait(() => Read(log) == "gui --delay 100", 10000), Read(log));
+        Open();
+        Chord(Ctrl, Comma);
+        Thread.Sleep(400);
+        Find("Flameshot の引数", ControlType.Edit)!.SetFocus();
+        Set("Flameshot の引数", "");
+        Check("引数を消している間は、欄を書き換えない", Wait(() => Selected("いつものボタンを出す")) && Value("Flameshot の引数") == "", Value("Flameshot の引数"));
+        Find("いつものボタンを出す", ControlType.RadioButton)!.SetFocus();
+        Check("引数を空にして離れると、gui に戻る", Wait(() => Value("Flameshot の引数") == "gui"), Value("Flameshot の引数"));
+        Away();
 
         // 後のテストのために、元のアプリに戻す
         Open();
@@ -1660,6 +1745,9 @@ internal static class Program
             Check($"「{name}」がある", false);
         }
     }
+
+    private static bool Selected(string name) =>
+        Find(name, ControlType.RadioButton) is { } b && ((SelectionItemPattern)b.GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected;
 
     private static IntPtr Panel() => FindWindow(null, "clip polish");
 
