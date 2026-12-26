@@ -69,12 +69,6 @@ internal static class Program
         try
         {
             var clock = Stopwatch.StartNew();
-            if (Environment.GetEnvironmentVariable("TRY_FLAMESHOT") is { } real) // 一時的
-            {
-                TryFlameshot(real);
-                return;
-            }
-
             StartApp();
             Note($"起動して受け付けるまで {clock.ElapsedMilliseconds} ミリ秒");
             Text();
@@ -830,58 +824,10 @@ internal static class Program
         _cameraLog = log;
     }
 
-    private static void TryFlameshot(string exe) // 一時的
-    {
-        File.WriteAllText(Path.Combine(_data, "settings.json"), $$"""{ "CaptureWith": "Flameshot", "FlameshotPath": {{System.Text.Json.JsonSerializer.Serialize(exe)}} }""");
-        StartApp();
-        var step = 0;
-        void Round(string arguments, string size, params int[] keys)
-        {
-            step++;
-            Copy(() => Clipboard.SetText($"marker {step}"));
-            Open();
-            Chord(Ctrl, Comma);
-            Thread.Sleep(400);
-            Set("Flameshot の引数", arguments);
-            Press(Esc);
-            Thread.Sleep(200);
-            Press(Esc);
-            Wait(() => !Visible());
-            Focus(_plain);
-            Chord(Ctrl, Alt, 'P');
-            Thread.Sleep(5000);
-            Shot($"f{step}-1");
-            var w = 200 + step * 50;
-            Drag(300, 250, 300 + w, 450);
-            Thread.Sleep(800);
-            Shot($"f{step}-2");
-            Chord(keys);
-            Thread.Sleep(2500);
-            Note($"REAL-CLIP {arguments}: 画像 {On(() => Clipboard.ContainsImage())} / 形式 {On(() => string.Join(",", Clipboard.GetDataObject()?.GetFormats() ?? []))} / 動いている flameshot {string.Join(",", Process.GetProcesses().Where(p => p.ProcessName.StartsWith("flameshot")).Select(p => $"{p.ProcessName}:{p.Id}"))}");
-            Shot($"f{step}-3");
-            Open();
-            Note($"REAL {arguments} + {size}: 幅 {w} / {string.Join("|", Rows().Take(3))} / {string.Join("|", Texts().Take(8))}");
-            Shot($"f{step}-4");
-            Press(Esc);
-            Wait(() => !Visible());
-            for (var i = 0; i < 3; i++)
-            {
-                Press(Esc);
-                Thread.Sleep(300);
-            }
-        }
-
-        Round("gui", "Ctrl+C", Ctrl, 'C');
-        Round("gui --clipboard", "Enter", Enter);
-        Round("gui", "Ctrl+C (2回目)", Ctrl, 'C');
-        Round("gui", "Enter", Enter);
-        Round("gui", "Ctrl+S", Ctrl, 'S');
-    }
-
     /// <summary>古くて呼べない Flameshot を選んだら、何も起きないまま終わらせずに知らせる。</summary>
     private static void OldFlameshot()
     {
-        const string message = "この Flameshot (12.1) は古く、呼び出せません。13 以降に更新してください";
+        const string message = "この Flameshot (12.1) は古く、撮った画像が履歴に載りません。13.2 以降に更新してください";
         var folder = Directory.CreateDirectory(Path.Combine(_data, "flameshot")).FullName;
         var exe = Path.Combine(folder, "flameshot.exe");
         var log = Path.Combine(folder, "called.txt");
@@ -925,7 +871,7 @@ internal static class Program
         Set("撮影に使う exe の引数", "");
         Check("引数なしなら動くので、知らせない", Wait(() => Find(message + "。", ControlType.Text) is null));
 
-        FakeFlameshot(exe, "13.0.0.0");
+        FakeFlameshot(exe, "13.2.0.0");
         SelectChoice("Flameshot");
         Check("更新すれば、知らせが消える", Wait(() => Find(exe + " を使います。", ControlType.Text) is not null), string.Join("|", Texts()));
         Away();

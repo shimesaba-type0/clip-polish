@@ -16,8 +16,8 @@ public sealed record CaptureCommand(string Exe, string Arguments)
     /// <summary>Flameshot の引数。確定したらクリップボードに入れる。行き先が決まっているので、コピーや保存のボタンは出ない。</summary>
     public const string FlameshotCopy = "gui --clipboard";
 
-    /// <summary>外から呼べる、いちばん古い Flameshot。</summary>
-    public const int FirstFlameshot = 13;
+    /// <summary>外から呼んで撮った画像がクリップボードに入る、いちばん古い Flameshot。</summary>
+    public static readonly Version FirstFlameshot = new(13, 2);
 
     /// <summary>設定から組み立てる。exe が見つからなければ null。Snipping Tool は exe で呼ばないので、ここでは扱わない。</summary>
     /// <param name="places">Flameshot を探す場所。前にあるものを先に使う。</param>
@@ -42,11 +42,12 @@ public sealed record CaptureCommand(string Exe, string Arguments)
 
     /// <summary>
     /// 外から撮影を頼めない、古い Flameshot か。Windows 版の 12 までは、引数を付けて呼ぶと何もせずに終わる。
+    /// 13.0 と 13.1 は、撮れてもクリップボードに入らない(13.0.0、13.0.1、13.1.0 で確認)。
     /// 版がわからない(0)ときは、古いと決めつけない。
     /// </summary>
-    /// <param name="major">exe に書いてある版の、いちばん上の桁。</param>
-    public bool IsTooOld(int major) =>
-        major is > 0 and < FirstFlameshot && Arguments.Length > 0
+    /// <param name="version">exe に書いてある版。</param>
+    public bool IsTooOld(Version version) =>
+        version.Major > 0 && version < FirstFlameshot && Arguments.Length > 0
         && Exe[(Exe.LastIndexOfAny(['\\', '/']) + 1)..].Equals("flameshot.exe", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>エクスプローラーの「パスのコピー」で付く引用符を外し、%変数% を開く。</summary>

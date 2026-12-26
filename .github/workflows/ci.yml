@@ -61,15 +61,6 @@ jobs:
         run: Set-DisplayResolution -Width 1600 -Height 900 -Force
       - name: 画面を操作して確かめる
         run: dotnet run --project tests/ClipPolish.E2E -c Release -- artifacts/app/clip-polish.exe artifacts/screens
-      - shell: pwsh # 一時的
-        if: always()
-        run: |
-          Add-Type -AssemblyName System.Drawing
-          Get-ChildItem artifacts/screens/34*.png, artifacts/screens/32*.png | ForEach-Object {
-            $b = [Drawing.Bitmap]::new($_.FullName)
-            $m = [IO.MemoryStream]::new(); $b.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg)
-            Write-Output ("SHOT " + $_.BaseName + " " + [Convert]::ToBase64String($m.ToArray()))
-          }
       - name: スクショを残す
         if: always()
         uses: actions/upload-artifact@v7
@@ -92,38 +83,3 @@ jobs:
           name: clip-polish-${{ steps.ver.outputs.version }}-win-x64
           path: artifacts/app
           retention-days: 30
-
-  real-flameshot: # 一時的: 本物の Flameshot で撮り、履歴に載るかを見る
-    runs-on: windows-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        tag: [v13.0.0, v13.0.1, v13.1.0, v13.2.0, v13.3.0]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: global.json
-      - run: dotnet publish src/ClipPolish -c Release -o artifacts/app
-      - shell: powershell
-        continue-on-error: true
-        run: Set-DisplayResolution -Width 1600 -Height 900 -Force
-      - shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download ${{ matrix.tag }} -R flameshot-org/flameshot -p '*win64*.msi' -D dl
-          $m = (Get-ChildItem dl/*.msi | Select-Object -First 1).FullName
-          Start-Process msiexec -ArgumentList '/a', "`"$m`"", '/qn', "TARGETDIR=`"$pwd\x`"" -Wait
-          $env:TRY_FLAMESHOT = (Get-ChildItem x -Recurse -Filter flameshot.exe | Select-Object -First 1).FullName
-          dotnet run --project tests/ClipPolish.E2E -c Release -- artifacts/app/clip-polish.exe artifacts/screens
-      - shell: pwsh
-        if: always()
-        run: |
-          Add-Type -AssemblyName System.Drawing
-          Get-ChildItem artifacts/screens/*.png | ForEach-Object {
-            $b = [Drawing.Bitmap]::new($_.FullName); $s = [Drawing.Bitmap]::new($b, 800, [int]($b.Height * 800 / $b.Width))
-            $m = [IO.MemoryStream]::new(); $s.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg)
-            Write-Output ("SHOT ${{ matrix.tag }}-" + $_.BaseName + " " + [Convert]::ToBase64String($m.ToArray()))
-          }

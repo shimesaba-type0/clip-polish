@@ -99,8 +99,8 @@ internal static class Capture
             return null;
         }
 
-        return command.IsTooOld(version.FileMajorPart)
-            ? $"この Flameshot ({version.FileMajorPart}.{version.FileMinorPart}) は古く、呼び出せません。{CaptureCommand.FirstFlameshot} 以降に更新してください"
+        return command.IsTooOld(new Version(version.FileMajorPart, version.FileMinorPart))
+            ? $"この Flameshot ({version.FileMajorPart}.{version.FileMinorPart}) は古く、撮った画像が履歴に載りません。{CaptureCommand.FirstFlameshot} 以降に更新してください"
             : null;
     }
 
