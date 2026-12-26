@@ -16,6 +16,10 @@ internal static class Capture
         {
             start = new ProcessStartInfo("ms-screenclip:") { UseShellExecute = true };
         }
+        else if (Problem(settings) is { } problem)
+        {
+            return problem;
+        }
         else if (Command(settings) is { } command)
         {
             // シェルを通さず、選ばれた exe だけを直接起動する
@@ -27,7 +31,7 @@ internal static class Capture
         }
         else
         {
-            return Missing(settings) ?? "撮影に使うアプリを起動できませんでした";
+            return "撮影に使うアプリを起動できませんでした";
         }
 
         try
@@ -63,11 +67,42 @@ internal static class Capture
         }
     }
 
-    /// <returns>選んだアプリが見つからなければ、その知らせ。</returns>
-    public static string? Missing(Settings settings) =>
-        settings.CaptureWith == CaptureApp.SnippingTool || Command(settings) is not null ? null
-        : settings.CaptureWith == CaptureApp.Flameshot ? "Flameshot が見つかりません。flameshot.exe を選んでください"
-        : "撮影に使うアプリの exe が見つかりません。選び直してください";
+    /// <returns>選んだアプリが見つからないか、古くて呼べないなら、その知らせ。</returns>
+    public static string? Problem(Settings settings)
+    {
+        if (settings.CaptureWith == CaptureApp.SnippingTool)
+        {
+            return null;
+        }
+
+        if (Command(settings) is { } command)
+        {
+            return TooOld(command);
+        }
+
+        return settings.CaptureWith == CaptureApp.Flameshot
+            ? "Flameshot が見つかりません。flameshot.exe を選んでください"
+            : "撮影に使うアプリの exe が見つかりません。選び直してください";
+    }
+
+    /// <returns>古くて呼べない Flameshot なら、その知らせ。</returns>
+    public static string? TooOld(CaptureCommand command)
+    {
+        FileVersionInfo version;
+        try
+        {
+            version = FileVersionInfo.GetVersionInfo(command.Exe);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // 版がわからなければ、そのまま呼んでみる
+            return null;
+        }
+
+        return command.IsTooOld(version.FileMajorPart)
+            ? $"この Flameshot ({version.FileMajorPart}.{version.FileMinorPart}) は古く、呼び出せません。{CaptureCommand.FirstFlameshot} 以降に更新してください"
+            : null;
+    }
 
     /// <summary>Snipping Tool 以外を選んだときに起動するもの。見つからなければ null。</summary>
     public static CaptureCommand? Command(Settings settings) =>

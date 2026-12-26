@@ -90,6 +90,7 @@ internal static class Program
             LongUse();
             CaptureApps();
             CaptureButton();
+            OldFlameshot();
             MoveWindow();
             ResizeWindow();
             StayOpen();
@@ -823,6 +824,106 @@ internal static class Program
         _cameraLog = log;
     }
 
+    /// <summary>古くて呼べない Flameshot を選んだら、何も起きないまま終わらせずに知らせる。</summary>
+    private static void OldFlameshot()
+    {
+        const string message = "この Flameshot (12.1) は古く、呼び出せません。13 以降に更新してください";
+        var folder = Directory.CreateDirectory(Path.Combine(_data, "flameshot")).FullName;
+        var exe = Path.Combine(folder, "flameshot.exe");
+        var log = Path.Combine(folder, "called.txt");
+        FakeFlameshot(exe, "12.1.0.0");
+        bool Told() => Wait(() => Visible() && Find(message, ControlType.Text) is not null);
+        void Away()
+        {
+            Press(Esc);
+            Thread.Sleep(200);
+            Press(Esc);
+            Wait(() => !Visible());
+        }
+
+        Focus(_plain);
+        SetCursorPos(300, 60);
+        Open();
+        Chord(Ctrl, Comma);
+        Thread.Sleep(400);
+        SelectChoice("Flameshot");
+        Check("古い Flameshot を選ぶと、設定の欄で知らせる", Wait(() => Texts().Any(t => t.StartsWith(message + "。") && t.Contains(exe))), string.Join("|", Texts()));
+        Shot("32-old-flameshot");
+        Away();
+
+        Chord(Ctrl, Alt, 'P');
+        Check("古い Flameshot で撮ろうとすると、知らせる", Told(), string.Join("|", Texts()));
+        Shot("33-old-flameshot-capture");
+        Away();
+        Chord(Ctrl, Alt, Shift, 'P');
+        Check("待ってから撮るときは、待ち始める前に知らせる", Told() && Countdown() == default, string.Join("|", Texts()));
+        Away();
+        Open();
+        Invoke("画面を撮る");
+        Check("カメラのボタンでも知らせる", Told(), string.Join("|", Texts()));
+        Check("古い Flameshot は呼ばない", !File.Exists(log), Read(log));
+
+        SelectChoice("その他");
+        var before = (Path: Value("撮影に使う exe の場所"), Arguments: Value("撮影に使う exe の引数"));
+        Set("撮影に使う exe の場所", exe);
+        Set("撮影に使う exe の引数", "gui");
+        Check("「その他」で選んでも知らせる", Wait(() => Find(message + "。", ControlType.Text) is not null), string.Join("|", Texts()));
+        Set("撮影に使う exe の引数", "");
+        Check("引数なしなら動くので、知らせない", Wait(() => Find(message + "。", ControlType.Text) is null));
+
+        FakeFlameshot(exe, "13.0.0.0");
+        SelectChoice("Flameshot");
+        Check("更新すれば、知らせが消える", Wait(() => Find(exe + " を使います。", ControlType.Text) is not null), string.Join("|", Texts()));
+        Away();
+        Chord(Ctrl, Alt, 'P');
+        Check("新しい Flameshot は呼ぶ", Wait(() => Read(log) == "gui --clipboard", 10000), Read(log));
+
+        // 後のテストのために、元のアプリに戻す
+        Open();
+        Chord(Ctrl, Comma);
+        Thread.Sleep(400);
+        SelectChoice("その他");
+        Set("撮影に使う exe の場所", before.Path);
+        Set("撮影に使う exe の引数", before.Arguments);
+        Away();
+    }
+
+    /// <summary>
+    /// Flameshot の代わり。版だけを本物に似せ、呼ばれた引数を書き残す。引数がなければ、常駐するふりをしてしばらく動く。
+    /// Windows に入っている C# コンパイラーで、その場で作る。
+    /// </summary>
+    private static void FakeFlameshot(string exe, string version)
+    {
+        var source = Path.ChangeExtension(exe, ".cs");
+        File.WriteAllText(source, $$"""
+            using System.Windows.Forms;
+            [assembly: System.Reflection.AssemblyFileVersion("{{version}}")]
+            static class Program
+            {
+                static void Main(string[] args)
+                {
+                    if (args.Length > 0)
+                    {
+                        System.IO.File.WriteAllText(System.IO.Path.Combine(Application.StartupPath, "called.txt"), string.Join(" ", args));
+                        return;
+                    }
+
+                    var timer = new Timer { Interval = 4000 };
+                    timer.Tick += delegate { Application.Exit(); };
+                    timer.Start();
+                    Application.Run();
+                }
+            }
+            """);
+        var compiler = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"Microsoft.NET\Framework64\v4.0.30319\csc.exe");
+        using var p = Process.Start(new ProcessStartInfo(compiler, $"/nologo /target:winexe /out:\"{exe}\" /r:System.Windows.Forms.dll \"{source}\"") { UseShellExecute = false })!;
+        p.WaitForExit();
+        if (p.ExitCode != 0 || FileVersionInfo.GetVersionInfo(exe).FileVersion != version)
+        {
+            throw new InvalidOperationException("Flameshot の代わりを作れません");
+        }
+    }
+
     /// <summary>パネルのボタンと、待っている間の残り秒数。CaptureApps で選んだ代わりのアプリで確かめる。</summary>
     private static void CaptureButton()
     {
@@ -1460,6 +1561,9 @@ internal static class Program
     {
         var start = new ProcessStartInfo(_exe) { UseShellExecute = false };
         start.Environment["CLIP_POLISH_DATA"] = _data;
+
+        // OldFlameshot が置く Flameshot の代わりを、PATH から見つけさせる
+        start.Environment["PATH"] = Path.Combine(_data, "flameshot") + ";" + Environment.GetEnvironmentVariable("PATH");
         return Process.Start(start)!;
     }
 

@@ -55,7 +55,11 @@ public partial class SettingsView : UserControl
             s.CapturePath = OtherPathBox.Text;
             UpdateCaptureApp();
         });
-        OtherArgumentsBox.TextChanged += (_, _) => Change(s => s.CaptureArguments = OtherArgumentsBox.Text);
+        OtherArgumentsBox.TextChanged += (_, _) => Change(s =>
+        {
+            s.CaptureArguments = OtherArgumentsBox.Text;
+            UpdateCaptureApp();
+        });
         Choices(PlaceChoices, [(PanelPlace.Mouse, "マウスのそば"), (PanelPlace.Caret, "入力位置のそば")], (s, v) => s.Place = v);
         Choices(LookChoices, [(Look.Auto, "Windows に合わせる"), (Look.Light, "明るい"), (Look.Dark, "暗い")], (s, v) => s.Look = v);
         VersionText.Text = $"clip polish {Assembly.GetExecutingAssembly().GetName().Version}　このアプリは通信をしません。";
@@ -116,9 +120,12 @@ public partial class SettingsView : UserControl
         var found = s.CaptureWith == CaptureApp.SnippingTool ? null : Capture.Command(s);
         FlameshotPart.Visibility = s.CaptureWith == CaptureApp.Flameshot ? Visibility.Visible : Visibility.Collapsed;
         OtherPart.Visibility = s.CaptureWith == CaptureApp.Other ? Visibility.Visible : Visibility.Collapsed;
-        FlameshotNote.Text = found is null ? "flameshot.exe が見つかりません。場所を選んでください。" : $"{found.Exe} を使います。";
+        var old = found is null ? null : Capture.TooOld(found);
+        FlameshotNote.Text = found is null ? "flameshot.exe が見つかりません。場所を選んでください。"
+            : old is null ? $"{found.Exe} を使います。" : $"{old}。\n{found.Exe}";
         OtherNote.Text = s.CapturePath.Trim().Length == 0 ? "使う exe を選んでください。"
-            : found is null ? "この場所に exe がありません。" : "";
+            : found is null ? "この場所に exe がありません。"
+            : old is null ? "" : $"{old}。";
         OtherNote.Visibility = OtherNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 

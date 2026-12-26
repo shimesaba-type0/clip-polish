@@ -33,6 +33,17 @@ public class CaptureCommandTests
     }
 
     [Theory]
+    [InlineData(@"C:\Program Files\Flameshot\bin\flameshot.exe", "gui --clipboard", 12, true)]
+    [InlineData(@"C:\tools\Flameshot.EXE", "gui", 11, true)]
+    [InlineData(@"C:\tools\flameshot.exe", "gui", 13, false)]
+    [InlineData(@"C:\tools\flameshot.exe", "gui", 15, false)]
+    [InlineData(@"C:\tools\flameshot.exe", "gui", 0, false)]
+    [InlineData(@"C:\tools\flameshot.exe", "", 12, false)]
+    [InlineData(@"C:\flameshot\other.exe", "gui", 12, false)]
+    public void 古い_Flameshot_に気づく(string exe, string arguments, int major, bool expected) =>
+        Assert.Equal(expected, new CaptureCommand(exe, arguments).IsTooOld(major));
+
+    [Theory]
     [InlineData("")]
     [InlineData("flameshot.exe")]
     [InlineData("/a/run.bat")]

@@ -83,3 +83,29 @@ jobs:
           name: clip-polish-${{ steps.ver.outputs.version }}-win-x64
           path: artifacts/app
           retention-days: 30
+
+  flameshot-versions: # 一時的: 本物の exe に書いてある版と、呼んだときの動きを確かめる
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list -R flameshot-org/flameshot -L 20
+          foreach ($tag in 'v12.1.0', 'v13.0.0', 'v13.3.0', 'v14.0.0', 'v15.0.0') {
+            gh release view $tag -R flameshot-org/flameshot --json assets --jq '[.assets[].name | select(test("win"; "i"))] | join(", ")'
+            gh release download $tag -R flameshot-org/flameshot -p '*win64*.msi' -D "dl/$tag"
+            $m = (Get-ChildItem "dl/$tag/*.msi" | Select-Object -First 1).FullName
+            $to = "$pwd\x\$tag"
+            Start-Process msiexec -ArgumentList '/a', "`"$m`"", '/qn', "TARGETDIR=`"$to`"" -Wait
+            foreach ($e in Get-ChildItem $to -Recurse -Filter flameshot*.exe) {
+              $v = $e.VersionInfo
+              "VERSION $tag $($e.Name): file=$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart) FileVersion='$($v.FileVersion)' ProductVersion='$($v.ProductVersion)'"
+            }
+            $f = (Get-ChildItem $to -Recurse -Filter flameshot.exe | Select-Object -First 1).FullName
+            $r = Start-Process $f -PassThru; Start-Sleep 4
+            $p = Start-Process $f -ArgumentList 'gui', '--clipboard' -PassThru; Start-Sleep 4
+            "TRIAL $tag : 常駐が動いている $(-not $r.HasExited) / gui --clipboard が終わった $($p.HasExited) $($p.ExitCode)"
+            Get-Process flameshot* -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+          }

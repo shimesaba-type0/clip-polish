@@ -13,6 +13,9 @@ public sealed record CaptureCommand(string Exe, string Arguments)
     /// <summary>範囲を選ぶ画面を出し、確定したらクリップボードに入れる。クリップボードに入れば履歴に載る。</summary>
     public const string FlameshotArguments = "gui --clipboard";
 
+    /// <summary>外から呼べる、いちばん古い Flameshot。</summary>
+    public const int FirstFlameshot = 13;
+
     /// <summary>設定から組み立てる。exe が見つからなければ null。Snipping Tool は exe で呼ばないので、ここでは扱わない。</summary>
     /// <param name="places">Flameshot を探す場所。前にあるものを先に使う。</param>
     public static CaptureCommand? For(Settings settings, IEnumerable<string> places, Func<string, bool> exists)
@@ -30,6 +33,15 @@ public sealed record CaptureCommand(string Exe, string Arguments)
 
         bool Usable(string path) => path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && Path.IsPathFullyQualified(path) && exists(path);
     }
+
+    /// <summary>
+    /// 外から撮影を頼めない、古い Flameshot か。Windows 版の 12 までは、引数を付けて呼ぶと何もせずに終わる。
+    /// 版がわからない(0)ときは、古いと決めつけない。
+    /// </summary>
+    /// <param name="major">exe に書いてある版の、いちばん上の桁。</param>
+    public bool IsTooOld(int major) =>
+        major is > 0 and < FirstFlameshot && Arguments.Length > 0
+        && Exe[(Exe.LastIndexOfAny(['\\', '/']) + 1)..].Equals("flameshot.exe", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>エクスプローラーの「パスのコピー」で付く引用符を外し、%変数% を開く。</summary>
     public static string Clean(string path) => Environment.ExpandEnvironmentVariables(path.Trim().Trim('"').Trim());
