@@ -857,6 +857,7 @@ internal static class Program
             Shot($"f{step}-2");
             Chord(keys);
             Thread.Sleep(2500);
+            Note($"REAL-CLIP {arguments}: 画像 {On(() => Clipboard.ContainsImage())} / 形式 {On(() => string.Join(",", Clipboard.GetDataObject()?.GetFormats() ?? []))} / 動いている flameshot {string.Join(",", Process.GetProcesses().Where(p => p.ProcessName.StartsWith("flameshot")).Select(p => $"{p.ProcessName}:{p.Id}"))}");
             Shot($"f{step}-3");
             Open();
             Note($"REAL {arguments} + {size}: 幅 {w} / {string.Join("|", Rows().Take(3))} / {string.Join("|", Texts().Take(8))}");
@@ -937,7 +938,7 @@ internal static class Program
         SelectChoice("確定したらコピー");
         Check("呼び方を選ぶと、引数の欄に入る", Wait(() => Value("Flameshot の引数") == "gui --clipboard"), Value("Flameshot の引数"));
         Check("呼び方を変えると、説明も変わる", Wait(() => Texts().Any(t => t.StartsWith("Enter かチェックのボタンで、"))), string.Join("|", Texts()));
-        Find("確定したらコピー", ControlType.RadioButton)!.SetFocus();
+        Find("Flameshot の引数", ControlType.Edit)!.SetFocus();
         Thread.Sleep(200);
         Shot("34-flameshot-style");
         Away();

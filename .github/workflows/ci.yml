@@ -99,7 +99,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tag: [v13.0.0, v14.0.0, v15.0.0]
+        tag: [v13.0.0, v13.0.1, v13.1.0, v13.2.0, v13.3.0]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
